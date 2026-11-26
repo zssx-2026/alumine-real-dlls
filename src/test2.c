@@ -43,6 +43,7 @@ int main(int argc,char**argv){
     check(dir,"scripting","python","print(2**10)","1024");
     check(dir,"scripting","tcl","puts [expr 6*7]","42");
     check(dir,"classic","fortran","sum 100","5050");
+    check(dir,"scripting","ruby","puts 6*7","42");
     check(dir,"compiled","go","1<<10 + 24","1048");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);
     return failures?1:0;

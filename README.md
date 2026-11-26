@@ -3,11 +3,11 @@
 真实可执行的 Windows DLL（x86-64 / PE32+）。**多种语言编译进同一个 DLL，只按功能分组**。
 每个 DLL 内嵌真实运行时或真实编译器产物，不是接口骨架。所有语言都跑过**循环 / 递归 / 函数**级程序。
 
-## 4 个功能 DLL，12 种语言
+## 4 个功能 DLL，14 种语言
 
 | DLL | 功能分组 | 内含真实语言运行时 |
 |---|---|---|
-| **alumine-scripting.dll** | 通用动态脚本 | Lua 5.4.7、JavaScript (QuickJS)、Scheme (TinyScheme)、Python 3.11.9 (CPython)、Wren 0.4、Squirrel 3.2、Tcl (JimTcl) |
+| **alumine-scripting.dll** | 通用动态脚本 | Lua 5.4.7、JavaScript (QuickJS)、Scheme (TinyScheme)、Python 3.11.9 (CPython)、Wren 0.4、Squirrel 3.2、Tcl (JimTcl)、**Ruby 3.3 (mruby)** |
 | **alumine-classic.dll** | 经典语言（1957–1970） | BASIC、Forth、**Fortran（真实 gfortran 编译的机器码内核）** |
 | **alumine-esoteric.dll** | 深奥语言 | Whitespace（完整规范）、Brainfuck（完整规范） |
 | **alumine-compiled.dll** | 编译型 | Go 1.23 真实运行时 + 真实 Go 编译器前端（go/parser + go/types） |
@@ -36,6 +36,7 @@ int AlumineRun(const char *lang, const char *code, char *out, int outcap);
 | JavaScript / Wren | 递归 fib(15) | 610 |
 | Scheme / Squirrel | 递归 10! | 3628800 |
 | Python | FizzBuzz 1..15 | FizzBuzz |
+| **Ruby** | **递归 fact(10)，mruby 3.3 真实 VM** | **3628800** |
 | **Fortran** | **1000 以内质数个数（真实 gfortran 内核）** | 168 |
 | Go | 真实 Go 常量求值 100*101/2 | 5050 |
 
@@ -71,7 +72,7 @@ run("fortran", "sum 100",       out, sizeof out);  /* "5050" */
 - `bin/` 4 个功能 DLL + Python 运行时 + `test2.exe` / `test3.exe`
 - `src/` 分组 dispatcher、各语言 wrapper、自写解释器、测试程序
 - `fortran/` 真实 Fortran 数值内核源码（kern.f90）
-- `third_party/` Lua / QuickJS / TinyScheme / Wren / Squirrel / JimTcl 上游源码
+- `third_party/` Lua / QuickJS / TinyScheme / Wren / Squirrel / JimTcl / mruby 上游源码
 - `gosrc/` Go 组源码
 - `build2.sh` 一键交叉编译（mingw-w64 gcc/g++/gfortran + Go）
 
@@ -85,11 +86,11 @@ cd gosrc && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
 
 ## 诚实说明
 
-只对上述 12 种语言提供真实执行。Fortran 以**预编译数值内核 + 参数调用**形式提供（编译型语言不能在运行时
+只对上述 14 种语言提供真实执行。Fortran 以**预编译数值内核 + 参数调用**形式提供（编译型语言不能在运行时
 解释用户源码）。其余语言没有可用的 Windows 可嵌入运行时，或存在 ABI/GC/符号冲突，本仓库不声称支持，
 也不提供空壳 DLL。
 
 ## 许可
 
 wrapper / dispatcher / 自写解释器：MIT。上游各自许可：Lua MIT、QuickJS MIT、TinyScheme BSD、
-CPython PSF、Wren MIT、Squirrel MIT、JimTcl BSD、Go BSD-3-Clause、GFortran GPL+Runtime Exception。
+CPython PSF、Wren MIT、Squirrel MIT、JimTcl BSD、mruby MIT、Go BSD-3-Clause、GFortran GPL+Runtime Exception。

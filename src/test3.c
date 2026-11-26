@@ -63,6 +63,7 @@ int main(int argc,char**argv){
     check(dir,"classic","basic",
         "10 S=0\n20 FOR I=1 TO 100\n30 S=S+I\n40 NEXT I\n50 PRINT S","5050");
     check(dir,"classic","fortran","primes 1000","168");
+    check(dir,"scripting","ruby","def fact(n)\n  n<=1 ? 1 : n*fact(n-1)\nend\nputs fact(10)","3628800");
     check(dir,"compiled","go",
         "100*101/2","5050");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);
