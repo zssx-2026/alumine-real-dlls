@@ -41,6 +41,8 @@ int main(int argc,char**argv){
     check(dir,"esoteric","whitespace","   \t\t\t\n\t\n \t","7");
     check(dir,"esoteric","brainfuck","++++++[->+++++++++<]>+.","7");
     check(dir,"scripting","python","print(2**10)","1024");
+    check(dir,"scripting","tcl","puts [expr 6*7]","42");
+    check(dir,"compiled","go","1<<10 + 24","1048");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);
     return failures?1:0;
 }

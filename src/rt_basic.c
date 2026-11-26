@@ -134,7 +134,7 @@ static int stmt(int *pc){
         skipws(); if(*p=='=')p++; double a=expr(0); skipws();
         double b=0,s=1;
         if(_strnicmp(p,"TO",2)==0){ p+=2; b=expr(0); skipws(); if(_strnicmp(p,"STEP",4)==0){ p+=4; s=expr(0); } }
-        if(nf<64){ strncpy(forstk[nf].name,name,31); forstk[nf].limit=b; forstk[nf].step=s; forstk[nf].line=*pc; nf++; }
+        if(nf<64){ strncpy(forstk[nf].name,name,31); forstk[nf].limit=b; forstk[nf].step=s; forstk[nf].line=*pc+1; nf++; }
         *getvar(name)=a; return 0;
     }
     if(_strnicmp(p,"NEXT",4)==0){

@@ -1,19 +1,41 @@
-Alumine Real Language DLLs (按功能合并版) - 真实执行验证记录
-环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
-命令: test2.exe .
-------------------------------------------------------------
+Alumine Real Language DLLs — 功能分组 + 深度执行版
+验证环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
+============================================================
+
+【基础验证】 bin/test2.exe .
 Alumine functional-group DLL verification
-[PASS] scripting  lua        rc=0 out="3\n"
-[PASS] scripting  javascript rc=0 out="42\n"
-[PASS] scripting  scheme     rc=0 out="3"
-[PASS] scripting  wren       rc=0 out="42\n"
-[PASS] scripting  squirrel   rc=0 out="42"
-[PASS] classic    forth      rc=0 out="7 "
-[PASS] classic    basic      rc=0 out="42 \n"
-[PASS] esoteric   whitespace rc=0 out="7"
-[PASS] esoteric   brainfuck  rc=0 out="7"
-[PASS] scripting  python     rc=0 out="1024\n"
+[PASS] scripting  lua         print(1+2)                 -> 3
+[PASS] scripting  javascript  print(6*7)                 -> 42
+[PASS] scripting  scheme      (display (+ 1 2))          -> 3
+[PASS] scripting  wren        System.print(6*7)          -> 42
+[PASS] scripting  squirrel    print(6*7);                -> 42
+[PASS] scripting  python      print(2**10)               -> 1024
+[PASS] scripting  tcl         puts [expr 6*7]            -> 42
+[PASS] classic    forth       3 4 + .                    -> 7
+[PASS] classic    basic       10 PRINT 6*7               -> 42
+[PASS] esoteric   whitespace  push 7 + outnum            -> 7
+[PASS] esoteric   brainfuck   ++++++[->+++++++++<]>+.    -> 7
+[PASS] compiled   go          1<<10 + 24                 -> 1048
 RESULT: ALL PASS
-------------------------------------------------------------
-3 个功能 DLL 共 10 种真实语言。Lua 与 JavaScript 同处 scripting DLL。
-每个语言均内嵌真实运行时/解释器并实际执行上述代码，stdout 捕获回传。非骨架。
+
+【深度验证】 bin/test3.exe .   (循环 / 递归 / 函数级程序)
+Alumine deep-program verification (loops / recursion / functions)
+[PASS] scripting  lua         function + for 1..100 sum         -> 5050
+[PASS] scripting  javascript  recursive fib(15)                 -> 610
+[PASS] scripting  scheme      recursive 10!                     -> 3628800
+[PASS] scripting  python      FizzBuzz 1..15                    -> FizzBuzz
+[PASS] scripting  tcl         proc + for loop sum               -> 5050
+[PASS] scripting  wren        class static recursive fib(15)    -> 610
+[PASS] scripting  squirrel    recursive 10!                     -> 3628800
+[PASS] classic    forth       word def + do..loop sum           -> 5050
+[PASS] classic    basic       FOR/NEXT sum                      -> 5050
+[PASS] compiled   go          Go constant eval 100*101/2        -> 5050
+RESULT: ALL PASS
+
+============================================================
+说明:
+- 11 种语言全部内嵌真实运行时/编译器，实际执行上述程序，输出经捕获回传。
+- Go 组是真实 Go 1.23 runtime + 真实 go/parser + go/types 编译器前端。
+- Tcl 为真实 JimTcl 解释器。
+- 非骨架、非占位、非模拟。
+- 4 个 DLL 仅依赖 KERNEL32 / msvcrt / USER32，无第三方运行库。

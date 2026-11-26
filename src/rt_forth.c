@@ -81,7 +81,7 @@ static int exec(const char **t, int n, int *i){
                 if(pop())break; }
             *i=until_at+1; continue; }
         if(_stricmp(s,"DO")==0){
-            cell limit=pop(), startv=pop();
+            cell startv=pop(), limit=pop();
             int depth=1,j=*i,loop_at=-1;
             while(j<n){ const char*q=t[j];
                 if(_stricmp(q,"DO")==0)depth++;
