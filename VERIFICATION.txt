@@ -1,16 +1,19 @@
-Alumine Real Language DLLs - 真实执行验证记录
+Alumine Real Language DLLs (按功能合并版) - 真实执行验证记录
 环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
-命令: test.exe .
+命令: test2.exe .
 ------------------------------------------------------------
-Alumine real-language DLL verification
-[PASS] lua          (Lua) rc=0 out="3\n"
-[PASS] javascript   (JavaScript) rc=0 out="42\n"
-[PASS] scheme       (Scheme) rc=0 out="3"
-[PASS] forth        (Forth) rc=0 out="7 "
-[PASS] basic        (BASIC) rc=0 out="42 \n"
-[PASS] whitespace   (Whitespace) rc=0 out="7"
-[PASS] python       (Python) rc=0 out="1024\n"
+Alumine functional-group DLL verification
+[PASS] scripting  lua        rc=0 out="3\n"
+[PASS] scripting  javascript rc=0 out="42\n"
+[PASS] scripting  scheme     rc=0 out="3"
+[PASS] scripting  wren       rc=0 out="42\n"
+[PASS] scripting  squirrel   rc=0 out="42"
+[PASS] classic    forth      rc=0 out="7 "
+[PASS] classic    basic      rc=0 out="42 \n"
+[PASS] esoteric   whitespace rc=0 out="7"
+[PASS] esoteric   brainfuck  rc=0 out="7"
+[PASS] scripting  python     rc=0 out="1024\n"
 RESULT: ALL PASS
 ------------------------------------------------------------
-说明: 每个 DLL 均内嵌真实运行时/解释器并实际执行了上述代码，stdout 被捕获回传。
-非骨架、非占位。Python 使用官方 CPython 3.11.9 embeddable 运行时。
+3 个功能 DLL 共 10 种真实语言。Lua 与 JavaScript 同处 scripting DLL。
+每个语言均内嵌真实运行时/解释器并实际执行上述代码，stdout 捕获回传。非骨架。
