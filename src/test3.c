@@ -6,6 +6,28 @@
 #include <stdio.h>
 #include <string.h>
 typedef int (*RunFn)(const char*,const char*,char*,int);
+
+/* translate Brainfuck source into equivalent Ook! source (per Ook! spec) */
+static const char *bf2ook(const char *bf){
+    static char buf[16384];
+    buf[0]=0;
+    for(const char *p=bf; *p; p++){
+        const char *t=NULL;
+        switch(*p){
+            case '>': t="Ook. Ook. "; break;
+            case '<': t="Ook! Ook! "; break;
+            case '+': t="Ook. Ook! "; break;
+            case '-': t="Ook! Ook. "; break;
+            case '.': t="Ook! Ook? "; break;
+            case ',': t="Ook? Ook! "; break;
+            case '[': t="Ook? Ook. "; break;
+            case ']': t="Ook. Ook? "; break;
+        }
+        if(t) strncat(buf,t,sizeof(buf)-strlen(buf)-1);
+    }
+    return buf;
+}
+
 static int failures=0;
 static const char *only=NULL, *onlylang=NULL;
 static void check(const char *dir,const char *group,const char *lang,const char *code,const char *expect){
@@ -64,6 +86,9 @@ int main(int argc,char**argv){
         "10 S=0\n20 FOR I=1 TO 100\n30 S=S+I\n40 NEXT I\n50 PRINT S","5050");
     check(dir,"classic","fortran","primes 1000","168");
     check(dir,"scripting","ruby","def fact(n)\n  n<=1 ? 1 : n*fact(n-1)\nend\nputs fact(10)","3628800");
+    check(dir,"textproc","awk","BEGIN{s=0; for(i=1;i<=100;i++) s+=i; print s}","5050");
+    check(dir,"esoteric","befunge","\"!enimulA\",,,,,,,,@","Alumine!");
+    check(dir,"esoteric","ook",bf2ook("++++++++[>+++++++++<-]>."),"H");
     check(dir,"compiled","go",
         "100*101/2","5050");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);

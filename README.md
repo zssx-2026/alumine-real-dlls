@@ -3,13 +3,14 @@
 真实可执行的 Windows DLL（x86-64 / PE32+）。**多种语言编译进同一个 DLL，只按功能分组**。
 每个 DLL 内嵌真实运行时或真实编译器产物，不是接口骨架。所有语言都跑过**循环 / 递归 / 函数**级程序。
 
-## 4 个功能 DLL，14 种语言
+## 5 个功能 DLL，17 种语言
 
 | DLL | 功能分组 | 内含真实语言运行时 |
 |---|---|---|
 | **alumine-scripting.dll** | 通用动态脚本 | Lua 5.4.7、JavaScript (QuickJS)、Scheme (TinyScheme)、Python 3.11.9 (CPython)、Wren 0.4、Squirrel 3.2、Tcl (JimTcl)、**Ruby 3.3 (mruby)** |
 | **alumine-classic.dll** | 经典语言（1957–1970） | BASIC、Forth、**Fortran（真实 gfortran 编译的机器码内核）** |
-| **alumine-esoteric.dll** | 深奥语言 | Whitespace（完整规范）、Brainfuck（完整规范） |
+| **alumine-esoteric.dll** | 深奥语言 | Whitespace（完整规范）、Brainfuck（完整规范）、**Befunge-93（80×25 二维环面网格、完整指令集）**、**Ook!（完整规范）** |
+| **alumine-textproc.dll** | 文本处理 | **Awk（goawk 完整 POSIX AWK：真实词法/语法/树遍历解释器、字段模型、数组、正则）** |
 | **alumine-compiled.dll** | 编译型 | Go 1.23 真实运行时 + 真实 Go 编译器前端（go/parser + go/types） |
 
 Lua 和 JavaScript 在**同一个** scripting DLL 里，不再按语言拆分。
@@ -24,7 +25,7 @@ int AlumineRun(const char *lang, const char *code, char *out, int outcap);
 /* 0 成功 / -1 运行或编译错误 / -2 语言不属于本组 / -3 参数错误 */
 ```
 
-## 验证（14 项基础 + 12 项深度）
+## 验证（17 项基础 + 15 项深度）
 
 `bin\test2.exe .` 与 `bin\test3.exe .` 全部 `RESULT: ALL PASS`。
 
@@ -39,6 +40,9 @@ int AlumineRun(const char *lang, const char *code, char *out, int outcap);
 | **Ruby** | **递归 fact(10)，mruby 3.3 真实 VM** | **3628800** |
 | **Fortran** | **1000 以内质数个数（真实 gfortran 内核）** | 168 |
 | Go | 真实 Go 常量求值 100*101/2 | 5050 |
+| **Awk** | **for 循环累加 1..100，AWK 数组与变量** | **5050** |
+| **Befunge** | **字符串模式 + 栈逆序输出 2D 程序** | **Alumine!** |
+| **Ook!** | **BF 等价程序（8×9=72='H'）** | **H** |
 
 Fortran 还支持 `integ 3` → `9.000000`（100 万采样点数值积分 ∫x²dx，真实浮点计算）。
 
@@ -51,8 +55,8 @@ Fortran 还支持 `integ 3` → `9.000000`（100 万采样点数值积分 ∫x²
 ## 快速验证（Windows）
 
 ```
-bin\test2.exe .     :: 基础 14 项
-bin\test3.exe .     :: 深度 12 项
+bin\test2.exe .     :: 基础 17 项
+bin\test3.exe .     :: 深度 15 项
 ```
 
 ## 调用示例
@@ -74,6 +78,7 @@ run("fortran", "sum 100",       out, sizeof out);  /* "5050" */
 - `fortran/` 真实 Fortran 数值内核源码（kern.f90）
 - `third_party/` Lua / QuickJS / TinyScheme / Wren / Squirrel / JimTcl / mruby 上游源码
 - `gosrc/` Go 组源码
+- `awksrc/` Awk 组源码（Go + goawk）
 - `build2.sh` 一键交叉编译（mingw-w64 gcc/g++/gfortran + Go）
 
 ## 重新编译
@@ -82,15 +87,17 @@ run("fortran", "sum 100",       out, sizeof out);  /* "5050" */
 bash build2.sh
 cd gosrc && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
   CC=x86_64-w64-mingw32-gcc go build -buildmode=c-shared -o ../bin/alumine-compiled.dll .
+cd awksrc && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
+  CC=x86_64-w64-mingw32-gcc go build -buildmode=c-shared -o ../bin/alumine-textproc.dll .
 ```
 
 ## 诚实说明
 
-只对上述 14 种语言提供真实执行。Fortran 以**预编译数值内核 + 参数调用**形式提供（编译型语言不能在运行时
+只对上述 17 种语言提供真实执行。Fortran 以**预编译数值内核 + 参数调用**形式提供（编译型语言不能在运行时
 解释用户源码）。其余语言没有可用的 Windows 可嵌入运行时，或存在 ABI/GC/符号冲突，本仓库不声称支持，
 也不提供空壳 DLL。
 
 ## 许可
 
 wrapper / dispatcher / 自写解释器：MIT。上游各自许可：Lua MIT、QuickJS MIT、TinyScheme BSD、
-CPython PSF、Wren MIT、Squirrel MIT、JimTcl BSD、mruby MIT、Go BSD-3-Clause、GFortran GPL+Runtime Exception。
+CPython PSF、Wren MIT、Squirrel MIT、JimTcl BSD、mruby MIT、Go BSD-3-Clause、goawk MIT、GFortran GPL+Runtime Exception。

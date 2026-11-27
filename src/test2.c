@@ -9,6 +9,27 @@ typedef const char* (*StrFn)(void);
 static int failures=0;
 static const char *only=NULL;
 static const char *onlylang=NULL;
+/* translate Brainfuck source into equivalent Ook! source (per Ook! spec),
+ * so the Ook! test is generated from verified BF rather than hand-typed. */
+static const char *bf2ook(const char *bf){
+    static char buf[16384];
+    buf[0]=0;
+    for(const char *p=bf; *p; p++){
+        const char *t=NULL;
+        switch(*p){
+            case '>': t="Ook. Ook. "; break;
+            case '<': t="Ook! Ook! "; break;
+            case '+': t="Ook. Ook! "; break;
+            case '-': t="Ook! Ook. "; break;
+            case '.': t="Ook! Ook? "; break;
+            case ',': t="Ook? Ook! "; break;
+            case '[': t="Ook? Ook. "; break;
+            case ']': t="Ook. Ook? "; break;
+        }
+        if(t) strncat(buf,t,sizeof(buf)-strlen(buf)-1);
+    }
+    return buf;
+}
 static void check(const char *dir,const char *group,const char *lang,const char *code,const char *expect){
     if(only && strcmp(only,group)!=0)return;
     if(onlylang && strcmp(onlylang,lang)!=0)return;
@@ -44,6 +65,9 @@ int main(int argc,char**argv){
     check(dir,"scripting","tcl","puts [expr 6*7]","42");
     check(dir,"classic","fortran","sum 100","5050");
     check(dir,"scripting","ruby","puts 6*7","42");
+    check(dir,"esoteric","befunge","67*.@","42");
+    check(dir,"esoteric","ook",bf2ook("++++++++[>++++++++<-]>+."),"A");
+    check(dir,"textproc","awk","BEGIN{print 6*7}","42");
     check(dir,"compiled","go","1<<10 + 24","1048");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);
     return failures?1:0;
