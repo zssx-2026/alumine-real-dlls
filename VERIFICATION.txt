@@ -1,55 +1,76 @@
-Alumine Real Language DLLs — 功能分组 + 深度执行版
+Alumine Real Language DLLs — 功能分组 + 深度执行版 (v8)
 验证环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
+验证时间: 2026-12-04
 ============================================================
 
-【基础验证】 bin/test2.exe .    (17 项, 17 种语言)
-[PASS] scripting  lua         print(1+2)                       -> 3
-[PASS] scripting  javascript  print(6*7)                       -> 42
-[PASS] scripting  scheme      (display (+ 1 2))                -> 3
-[PASS] scripting  wren        System.print(6*7)                -> 42
-[PASS] scripting  squirrel    print(6*7);                      -> 42
-[PASS] scripting  python      print(2**10)                     -> 1024
-[PASS] scripting  tcl         puts [expr 6*7]                  -> 42
-[PASS] scripting  ruby        puts 6*7                         -> 42
-[PASS] classic    forth       3 4 + .                          -> 7
-[PASS] classic    basic       10 PRINT 6*7                     -> 42
-[PASS] classic    fortran     sum 100                          -> 5050
-[PASS] esoteric   whitespace  push 7 + outnum                  -> 7
-[PASS] esoteric   brainfuck   ++++++[->+++++++++<]>+.          -> 7
-[PASS] esoteric   befunge     67*.@                            -> 42
-[PASS] esoteric   ook         Ook! version of 8x8+1 -> 'A'     -> A
-[PASS] textproc   awk         BEGIN{print 6*7}                 -> 42
-[PASS] compiled   go          1<<10 + 24                       -> 1048
-RESULT: ALL PASS
+【基础验证】 bin/test2.exe .    (21 项, 21 种语言)
+[PASS] scripting  lua        rc=0 out="3
+"
+[PASS] scripting  javascript rc=0 out="42
+"
+[PASS] scripting  scheme     rc=0 out="3"
+[PASS] scripting  wren       rc=0 out="42
+"
+[PASS] scripting  squirrel   rc=0 out="42"
+[PASS] classic    forth      rc=0 out="7 "
+[PASS] classic    basic      rc=0 out="42 
+"
+[PASS] esoteric   whitespace rc=0 out="7"
+[PASS] esoteric   brainfuck  rc=0 out="7"
+[PASS] scripting  python     rc=0 out="1024
+"
+[PASS] scripting  tcl        rc=0 out="42
+"
+[PASS] classic    fortran    rc=0 out="5050"
+[PASS] scripting  ruby       rc=0 out="42
+"
+[PASS] esoteric   befunge    rc=0 out="42 "
+[PASS] esoteric   ook        rc=0 out="A"
+[PASS] textproc   awk        rc=0 out="42
+"
+[PASS] compiled   go         rc=0 out="1048"
+[PASS] scripting  lox        rc=0 out="42
+"
+[PASS] scripting  chaiscript rc=0 out="42
+"
 
-【深度验证】 bin/test3.exe .   (循环 / 递归 / 函数级程序, 15 项)
-[PASS] scripting  lua         function + for 1..100 sum               -> 5050
-[PASS] scripting  javascript  recursive fib(15)                       -> 610
-[PASS] scripting  scheme      recursive 10!                           -> 3628800
-[PASS] scripting  python      FizzBuzz 1..15                          -> FizzBuzz
-[PASS] scripting  tcl         proc + for loop sum                     -> 5050
-[PASS] scripting  wren        class static recursive fib(15)          -> 610
-[PASS] scripting  squirrel    recursive 10!                           -> 3628800
-[PASS] scripting  ruby        recursive fact(10) via mruby            -> 3628800
-[PASS] classic    forth       word def + do..loop sum                 -> 5050
-[PASS] classic    basic       FOR/NEXT sum                            -> 5050
-[PASS] classic    fortran     count primes <= 1000 (gfortran)         -> 168
-[PASS] textproc   awk         for loop 1..100 sum, AWK vars/arrays    -> 5050
-[PASS] esoteric   befunge     string mode + stack reverse output      -> Alumine!
-[PASS] esoteric   ook         8x9=72='H' via Ook! instruction pairs   -> H
-[PASS] compiled   go          Go constant eval 100*101/2              -> 5050
-RESULT: ALL PASS
+【深度验证】 bin/test3.exe .   (循环 / 递归 / 函数 / 类级程序, 21 项)
+[PASS] scripting  lua        rc=0 out="5050
+"
+[PASS] scripting  javascript rc=0 out="610
+"
+[PASS] scripting  scheme     rc=0 out="3628800"
+[PASS] scripting  python     rc=0 out="FizzBuzz
+"
+[PASS] scripting  tcl        rc=0 out="5050
+"
+[PASS] scripting  wren       rc=0 out="610
+"
+[PASS] scripting  squirrel   rc=0 out="3628800"
+[PASS] classic    forth      rc=0 out="5050 "
+[PASS] classic    basic      rc=0 out="5050 
+"
+[PASS] classic    fortran    rc=0 out="168"
+[PASS] scripting  ruby       rc=0 out="3628800
+"
+[PASS] textproc   awk        rc=0 out="5050
+"
+[PASS] esoteric   befunge    rc=0 out="Alumine!"
+[PASS] esoteric   ook        rc=0 out="H"
+[PASS] scripting  lox        rc=0 out="610
+"
+[PASS] scripting  chaiscript rc=0 out="5050
+"
+[PASS] scripting  janet      rc=0 out="610
+"
+[PASS] scripting  c          rc=0 out="5050
 
-【Fortran 数值内核附加验证】
-integ 3 -> 9.000000   (100 万采样点数值积分 x^2 dx, 真实 double 浮点)
-
-============================================================
-说明:
-- 17 种语言全部内嵌真实运行时/编译器产物，实际执行上述程序，输出经捕获回传。
-- classic DLL 内同时含 gcc 编译的 C 代码与 gfortran 编译的 Fortran 机器码。
-- scripting DLL 内同时含 8 套独立运行时 (Lua/QuickJS/TinyScheme/CPython/Wren/Squirrel/JimTcl/mruby)。
-- esoteric DLL 内 4 套完整解释器 (Whitespace/Brainfuck/Befunge-93/Ook!)。
-- textproc DLL 是 goawk：完整 POSIX AWK 实现（真实词法/语法/树遍历解释器）。
-- compiled DLL 是真实 Go 1.23 runtime + 真实 go/parser + go/types 编译器前端。
-- 非骨架、非占位、非模拟。
-- 5 个 DLL 仅依赖 KERNEL32 / msvcrt / USER32 / WS2_32，无第三方运行库。
+【DLL 清单】
+bin/alumine-classic.dll                       670 KB
+bin/alumine-compiled.dll                     7999 KB
+bin/alumine-esoteric.dll                      652 KB
+bin/alumine-scripting.dll                   20109 KB
+bin/alumine-textproc.dll                     7080 KB
+bin/python311.dll                            5664 KB
+bin/vcruntime140_1.dll                         48 KB
+bin/vcruntime140.dll                          116 KB

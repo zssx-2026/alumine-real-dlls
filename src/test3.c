@@ -89,6 +89,22 @@ int main(int argc,char**argv){
     check(dir,"textproc","awk","BEGIN{s=0; for(i=1;i<=100;i++) s+=i; print s}","5050");
     check(dir,"esoteric","befunge","\"!enimulA\",,,,,,,,@","Alumine!");
     check(dir,"esoteric","ook",bf2ook("++++++++[>+++++++++<-]>."),"H");
+    check(dir,"scripting","lox",
+        "class Fib {\n"
+        "  go(n) { if (n < 2) return n; return this.go(n-1) + this.go(n-2); }\n"
+        "}\n"
+        "var f = Fib();\n"
+        "print f.go(15);","610");
+    check(dir,"scripting","chaiscript",
+        "var s = 0;\n"
+        "for (var i = 1; i <= 100; ++i) { s += i; }\n"
+        "print(s);","5050");
+    check(dir,"scripting","janet",
+        "(defn fib [n] (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))\n"
+        "(print (fib 15))","610");
+    check(dir,"scripting","c",
+        "#include <stdio.h>\n"
+        "int main(){int s=0;for(int i=1;i<=100;i++){s+=i;}printf(\"%d\\n\",s);return 0;}","5050");
     check(dir,"compiled","go",
         "100*101/2","5050");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);
