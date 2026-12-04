@@ -117,6 +117,7 @@ int main(int argc,char**argv){
         "print fact 10","3628800");
     check(dir,"classic","logo",
         "repeat 4 [fd 10 rt 90]","*");
+    check(dir,"classic","apl","+/\xE2\x8D\xB3""100","5050");
     check(dir,"compiled","go",
         "100*101/2","5050");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);

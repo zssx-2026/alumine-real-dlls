@@ -22,7 +22,7 @@ DEFS="-DCONFIG_VERSION=\"2024-01-13\" -DSTANDALONE=0 -DUSE_INTERFACE=1 -DUSE_MAT
 x86_64-w64-mingw32-gfortran -O2 -c fortran/kern.f90 -o obj/kern.o 2>/dev/null || true
 
 # C objects
-for f in src/rt_lua.c src/rt_javascript.c src/rt_scheme.c src/rt_python.c src/rt_wren.c src/rt_tcl.c src/rt_ruby.c src/rt_forth.c src/rt_basic.c src/rt_fortran.c src/rt_whitespace.c src/rt_brainfuck.c src/rt_befunge.c src/rt_ook.c src/rt_lox.c src/rt_picoc.c src/rt_janet.c src/rt_prolog.c src/rt_logo.c src/group_scripting.c src/group_classic.c src/group_esoteric.c $LUA_SRC $QJS $D/tinyscheme-1.41/scheme.c $WREN $D/janet/build/c/janet.c; do
+for f in src/rt_lua.c src/rt_javascript.c src/rt_scheme.c src/rt_python.c src/rt_wren.c src/rt_tcl.c src/rt_ruby.c src/rt_forth.c src/rt_basic.c src/rt_fortran.c src/rt_whitespace.c src/rt_brainfuck.c src/rt_befunge.c src/rt_ook.c src/rt_lox.c src/rt_picoc.c src/rt_janet.c src/rt_prolog.c src/rt_logo.c src/rt_apl.c src/group_scripting.c src/group_classic.c src/group_esoteric.c $LUA_SRC $QJS $D/tinyscheme-1.41/scheme.c $WREN $D/janet/build/c/janet.c; do
   o=obj/$(basename "$f" .c).o
   $CC -c $INC $DEFS -o "$o" "$f" 2>/dev/null
 done
@@ -46,7 +46,7 @@ for f in $LUA_SRC $QJS $D/tinyscheme-1.41/scheme.c $WREN $SQ; do b=$(basename "$
 for f in $LOX_SRC; do SCRIPT_OBJS="$SCRIPT_OBJS obj/lox/$(basename "$f" .c).o"; done
 for f in $PC_SRC; do SCRIPT_OBJS="$SCRIPT_OBJS obj/pc/$(basename "$f" .c).o"; done
 $CXX -shared -o bin/alumine-scripting.dll $SCRIPT_OBJS $D/jimtcl/libjim.a $D/mruby/lib/libmruby.a -lws2_32 -lpsapi -lmswsock -lm -lpthread
-$CC -shared -o bin/alumine-classic.dll obj/group_classic.o obj/rt_forth.o obj/rt_basic.o obj/rt_fortran.o obj/rt_prolog.o obj/rt_logo.o obj/kern.o -lgfortran -lquadmath -lm
+$CC -shared -o bin/alumine-classic.dll obj/group_classic.o obj/rt_forth.o obj/rt_basic.o obj/rt_fortran.o obj/rt_prolog.o obj/rt_logo.o obj/rt_apl.o obj/kern.o -lgfortran -lquadmath -lm
 $CC -shared -o bin/alumine-esoteric.dll obj/group_esoteric.o obj/rt_whitespace.o obj/rt_brainfuck.o obj/rt_befunge.o obj/rt_ook.o
 x86_64-w64-mingw32-gcc -O2 -static -w -o bin/test2.exe src/test2.c
 x86_64-w64-mingw32-gcc -O2 -static -w -o bin/test3.exe src/test3.c

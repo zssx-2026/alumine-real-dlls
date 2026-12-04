@@ -5,6 +5,7 @@
  *  - Fortran : real gfortran-compiled machine code kernel linked here
  *  - Prolog  : own term parser + unification + SLD resolution + cut
  *  - Logo    : own turtle interpreter with procedures, lists, 60x30 canvas
+ *  - APL     : own array engine, right-to-left eval, rank 0/1/2, reduction
  */
 #include "group.h"
 extern int run_basic(const char*,char*,int);
@@ -12,10 +13,11 @@ extern int run_forth(const char*,char*,int);
 extern int run_fortran(const char*,char*,int);
 extern int run_prolog(const char*,char*,int);
 extern int run_logo(const char*,char*,int);
+extern int run_apl(const char*,char*,int);
 static const rt_entry tab[]={
     {"basic",run_basic},{"forth",run_forth},{"fortran",run_fortran},
-    {"prolog",run_prolog},{"logo",run_logo},{0,0}
+    {"prolog",run_prolog},{"logo",run_logo},{"apl",run_apl},{0,0}
 };
 API const char *AlumineGroup(void){ return "classic"; }
-API const char *AlumineLanguages(void){ return "basic,forth,fortran,prolog,logo"; }
+API const char *AlumineLanguages(void){ return "basic,forth,fortran,prolog,logo,apl"; }
 API int AlumineRun(const char *lang,const char *code,char *out,int cap){ return dispatch(tab,lang,code,out,cap); }

@@ -71,6 +71,7 @@ int main(int argc,char**argv){
     check(dir,"compiled","go","1<<10 + 24","1048");
     check(dir,"classic","prolog","X is 6*7, write(X), nl.","42");
     check(dir,"classic","logo","print sum 20 22","42");
+    check(dir,"classic","apl","2+3","5");
     check(dir,"scripting","lox","print 6*7;","42");
     check(dir,"scripting","chaiscript","print(6*7);","42");
     check(dir,"scripting","janet","(print (* 6 7))","42");
