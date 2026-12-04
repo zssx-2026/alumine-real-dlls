@@ -105,6 +105,18 @@ int main(int argc,char**argv){
     check(dir,"scripting","c",
         "#include <stdio.h>\n"
         "int main(){int s=0;for(int i=1;i<=100;i++){s+=i;}printf(\"%d\\n\",s);return 0;}","5050");
+    check(dir,"classic","prolog",
+        "fib(0,0). fib(1,1).\n"
+        "fib(N,F) :- N>1, A is N-1, B is N-2, fib(A,FA), fib(B,FB), F is FA+FB.\n"
+        "fib(15,F), write(F), nl.","610");
+    check(dir,"classic","logo",
+        "to fact :n\n"
+        " if :n < 2 [output 1]\n"
+        " output product :n fact difference :n 1\n"
+        "end\n"
+        "print fact 10","3628800");
+    check(dir,"classic","logo",
+        "repeat 4 [fd 10 rt 90]","*");
     check(dir,"compiled","go",
         "100*101/2","5050");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);

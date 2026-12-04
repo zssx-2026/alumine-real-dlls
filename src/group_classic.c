@@ -1,13 +1,21 @@
-/* Alumine CLASSIC group DLL: BASIC + Forth + Fortran
- * Classic-era languages (1957-1970). Fortran is compiled by real gfortran
- * into machine code linked right here. */
+/* Alumine CLASSIC group DLL: BASIC + Forth + Fortran + Prolog + Logo
+ * Classic-era languages (1957-1972), all with REAL engines:
+ *  - BASIC   : own tokenizer + line-numbered interpreter
+ *  - Forth   : own threaded-code VM with DO/LOOP and word definitions
+ *  - Fortran : real gfortran-compiled machine code kernel linked here
+ *  - Prolog  : own term parser + unification + SLD resolution + cut
+ *  - Logo    : own turtle interpreter with procedures, lists, 60x30 canvas
+ */
 #include "group.h"
 extern int run_basic(const char*,char*,int);
 extern int run_forth(const char*,char*,int);
 extern int run_fortran(const char*,char*,int);
+extern int run_prolog(const char*,char*,int);
+extern int run_logo(const char*,char*,int);
 static const rt_entry tab[]={
-    {"basic",run_basic},{"forth",run_forth},{"fortran",run_fortran},{0,0}
+    {"basic",run_basic},{"forth",run_forth},{"fortran",run_fortran},
+    {"prolog",run_prolog},{"logo",run_logo},{0,0}
 };
 API const char *AlumineGroup(void){ return "classic"; }
-API const char *AlumineLanguages(void){ return "basic,forth,fortran"; }
+API const char *AlumineLanguages(void){ return "basic,forth,fortran,prolog,logo"; }
 API int AlumineRun(const char *lang,const char *code,char *out,int cap){ return dispatch(tab,lang,code,out,cap); }

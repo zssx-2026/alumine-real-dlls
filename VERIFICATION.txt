@@ -1,9 +1,9 @@
-Alumine Real Language DLLs — 功能分组 + 深度执行版 (v8)
+Alumine Real Language DLLs — 功能分组 + 深度执行版 (v9)
 验证环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
 验证时间: 2026-12-04
 ============================================================
 
-【基础验证】 bin/test2.exe .    (21 项, 21 种语言)
+【基础验证】 bin/test2.exe .    (23 项, 23 种语言)
 [PASS] scripting  lua        rc=0 out="3
 "
 [PASS] scripting  javascript rc=0 out="42
@@ -29,12 +29,21 @@ Alumine Real Language DLLs — 功能分组 + 深度执行版 (v8)
 [PASS] textproc   awk        rc=0 out="42
 "
 [PASS] compiled   go         rc=0 out="1048"
+[PASS] classic    prolog     rc=0 out="42
+"
+[PASS] classic    logo       rc=0 out="42
+"
 [PASS] scripting  lox        rc=0 out="42
 "
 [PASS] scripting  chaiscript rc=0 out="42
 "
+[PASS] scripting  janet      rc=0 out="42
+"
+[PASS] scripting  c          rc=0 out="42
+"
+RESULT: ALL PASS
 
-【深度验证】 bin/test3.exe .   (循环 / 递归 / 函数 / 类级程序, 21 项)
+【深度验证】 bin/test3.exe .   (循环 / 递归 / 过程 / 类级程序, 24 项)
 [PASS] scripting  lua        rc=0 out="5050
 "
 [PASS] scripting  javascript rc=0 out="610
@@ -64,9 +73,17 @@ Alumine Real Language DLLs — 功能分组 + 深度执行版 (v8)
 [PASS] scripting  janet      rc=0 out="610
 "
 [PASS] scripting  c          rc=0 out="5050
+"
+[PASS] classic    prolog     rc=0 out="610
+"
+[PASS] classic    logo       rc=0 out="3628800
+"
+[PASS] classic    logo       rc=0 out="............................................................"
+[PASS] compiled   go         rc=0 out="5050"
+RESULT: ALL PASS
 
 【DLL 清单】
-bin/alumine-classic.dll                       670 KB
+bin/alumine-classic.dll                       749 KB
 bin/alumine-compiled.dll                     7999 KB
 bin/alumine-esoteric.dll                      652 KB
 bin/alumine-scripting.dll                   20109 KB
