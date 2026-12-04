@@ -57,9 +57,6 @@ API int run_ook(const char *code, char *out, int outcap){
     prog[pn]=0;
     free(tok);
 
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alok",0,path);
-    freopen(path,"w",stdout);
 
     static unsigned char tape[30000];
     memset(tape,0,sizeof tape);
@@ -87,10 +84,5 @@ API int run_ook(const char *code, char *out, int outcap){
         i++;
     }
     free(jump); free(stack); free(prog);
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int m=(int)fread(out,1,outcap-1,f); out[m>0?m:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return ok?0:-1;
 }

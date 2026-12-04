@@ -21,3 +21,20 @@ static const rt_entry tab[]={
 API const char *AlumineGroup(void){ return "classic"; }
 API const char *AlumineLanguages(void){ return "basic,forth,fortran,prolog,logo,apl"; }
 API int AlumineRun(const char *lang,const char *code,char *out,int cap){ return dispatch(tab,lang,code,out,cap); }
+
+/* ---- machine-readable inventory: C interpreters + a real gfortran-compiled
+ *      numerical kernel, linked together into one PE32+ image ---- */
+API const char *AlumineInfo(void){
+    return
+    "{\"dll\":\"alumine-classic.dll\",\"group\":\"classic\",\"version\":\"" ALUMINE_VERSION "\","
+    "\"build\":{\"compilers\":[\"mingw-w64 gcc (C11)\",\"mingw-w64 gfortran (Fortran 90)\"],"
+    "\"link\":\"C interpreter objects + gfortran-compiled kernel object -> one PE32+ image\"},"
+    "\"languages\":["
+    "{\"name\":\"basic\",\"engine\":\"Alumine BASIC\",\"impl\":\"C\",\"kind\":\"line-numbered-interpreter\"},"
+    "{\"name\":\"forth\",\"engine\":\"Alumine Forth\",\"impl\":\"C\",\"kind\":\"threaded-interpreter\"},"
+    "{\"name\":\"fortran\",\"engine\":\"GNU Fortran 90 machine-code kernel\",\"impl\":\"Fortran\",\"kind\":\"compiled-numerical-kernel\"},"
+    "{\"name\":\"prolog\",\"engine\":\"Alumine Prolog (unification, SLD resolution, cut, findall)\",\"impl\":\"C\",\"kind\":\"logic-interpreter\"},"
+    "{\"name\":\"logo\",\"engine\":\"Alumine Logo (turtle graphics, procedures, lists)\",\"impl\":\"C\",\"kind\":\"interpreter\"},"
+    "{\"name\":\"apl\",\"engine\":\"Alumine APL (rank 0-2 array engine)\",\"impl\":\"C\",\"kind\":\"array-interpreter\"}"
+    "]}";
+}

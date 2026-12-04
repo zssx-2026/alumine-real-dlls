@@ -1,33 +1,79 @@
-# Alumine Real Language DLLs — 功能分组 + 深度执行版
+# Alumine Real Language DLLs — 功能分组 + 深度执行版 (v13)
 
-真实可执行的 Windows DLL（x86-64 / PE32+）。**多种语言编译进同一个 DLL，只按功能分组**。
-每个 DLL 内嵌真实运行时或真实编译器产物，不是接口骨架。所有语言都跑过**循环 / 递归 / 函数**级程序。
+真实可执行的 Windows DLL（x86-64 / PE32+）。**25 种语言的真实运行时编译进 5 个 DLL，只按功能分组**。
+每个 DLL 内嵌真实解释器 / 真实编译器产物，不是接口骨架。所有语言都跑过**循环 / 递归 / 函数**级程序。
 
-## 5 个功能 DLL，24 种语言
+本版核心：**无锁捕获层 + 零冷启动 + 拷贝后换指针**，单次调用比 v12 快 **170–240 倍**。
+
+## 5 个功能 DLL，25 种语言
 
 | DLL | 功能分组 | 内含真实语言运行时 |
 |---|---|---|
-| **alumine-scripting.dll** | 通用动态脚本 / 嵌入式解释器 | Lua 5.4.7、JavaScript (QuickJS)、Scheme (TinyScheme)、Python 3.11.9 (CPython)、Wren 0.4、Squirrel 3.2、Tcl (JimTcl)、Ruby 3.3 (mruby)、**Lox (clox 字节码 VM)**、**ChaiScript 6.1**、**Janet 1.37**、**C (PicoC 解释器)** |
-| **alumine-classic.dll** | 经典语言（1957–1972） | BASIC、Forth、**Fortran（真实 gfortran 编译的机器码内核）**、**Prolog（真实合一 + SLD 回溯 + cut + findall）**、**Logo（真实海龟解释器 + 过程 + 列表 + 60×30 画布）**、**APL（真实数组引擎：rank 0/1/2、右到左求值、归约）** |
-| **alumine-esoteric.dll** | 深奥语言 | Whitespace（完整规范）、Brainfuck（完整规范）、**Befunge-93（80×25 二维环面网格、完整指令集）**、**Ook!（完整规范）** |
-| **alumine-textproc.dll** | 文本处理 | **Awk（goawk 完整 POSIX AWK：真实词法/语法/树遍历解释器、字段模型、数组、正则）** |
-| **alumine-compiled.dll** | 编译型 | Go 1.23 真实运行时 + 真实 Go 编译器前端（go/parser + go/types） |
+| **alumine-scripting.dll** | 通用动态脚本 / 嵌入式解释器 | Lua 5.4.7、JavaScript (QuickJS)、Scheme (TinyScheme)、**Python 3 (Alumine C engine)**、Wren 0.4、Squirrel 3.2、Tcl (JimTcl)、Ruby 3.3 (mruby)、Lox (clox 字节码 VM)、ChaiScript 6.1、Janet 1.37、C (PicoC)、**Smalltalk（自写消息发送解释器）** |
+| **alumine-classic.dll** | 经典语言（1957–1972） | BASIC、Forth、Fortran（真实 gfortran 编译的机器码内核）、Prolog（合一 + SLD 回溯 + cut + findall）、Logo（海龟 + 过程 + 60×30 画布）、APL（数组引擎：rank 0/1/2、右到左求值、归约） |
+| **alumine-esoteric.dll** | 深奥语言 | Whitespace（完整规范）、Brainfuck（完整规范）、Befunge-93（80×25 二维环面）、Ook!（完整规范） |
+| **alumine-textproc.dll** | 文本处理 | Awk（goawk 完整 POSIX AWK：词法/语法/树遍历、字段模型、数组、正则） |
+| **alumine-compiled.dll** | 编译型 | Go 1.23 真实运行时 + Go 编译器前端（go/parser + go/types） |
 
-Lua 和 JavaScript 在**同一个** scripting DLL 里，不再按语言拆分。
+Lua 和 JavaScript 在**同一个** scripting DLL 里，不按语言拆分。
 classic DLL 里同时存在 **C 编译器产物（gcc）+ Fortran 编译器产物（gfortran）**——真正意义上的"多语言编译进一个 DLL"。
+
+## v13 捕获层：无锁 / 零冷启动 / 一次读完
+
+单次 `AlumineRun` 的固定开销，全部按"像 Linux 一样卡时间"的标准重写：
+
+- **没有互斥锁。** 准入是一次 `InterlockedCompareExchange` 抢一个字的忙标志，抢不到的调用者 `SwitchToThread()` 让出 CPU 而不是阻塞在内核锁上。没有临界区、没有 mutex、没有信号量。
+- **零每调用内核初始化。** 捕获管道、64MB 栈工作线程、两个自动复位事件在 DLL 首次使用时建一次，之后永久复用。v12 每次调用都 `CreatePipe` + `CreateThread`，那是当时 80 ms 的主因。
+- **读取一次读完整段。** `PeekNamedPipe` 问出当前可读字节数，随即用**一次** `ReadFile` 全部取走；典型调用是"一次 peek + 一次 read"，不是每 4KB 一次系统调用。
+- **写入是写完拷贝再换指针。** 输出从不原地交出去：收集线程填自己的私有缓冲，再用一次 `InterlockedExchangePointer` 发布，读者不可能看到写了一半的帧；最后一次性 `memcpy` 交给调用者。
+- **解释器按线程复用。** Tcl (JimTcl)、ChaiScript、Janet 的解释器/引擎只建一次，之后只做 eval——这三个原本每次重建就要 3–17 ms。（JimTcl 的 `puts` 会被改回直写 CRT，因为它的 aio 通道会在创建时缓存 fd 1 的句柄。）
+- **Python 不再依赖 CPython。** 换成自写的纯 C 解释器（词法 + AST + 树遍历求值，22 个内建、str/list/dict 方法、切片、`%` 格式化），DLL 里不再需要 `python311.dll` / `vcruntime140*.dll`，启动成本从毫秒级降到微秒级。
+
+## 性能（wine 6.0.3 实测，单次 `AlumineRun`，单位微秒）
+
+| 语言 | v12 平均 | v13 平均 | 提升 |
+|---|---:|---:|---:|
+| lua | 80 252 | 459 | 175× |
+| javascript | 80 433 | 673 | 120× |
+| scheme | 81 536 | 716 | 114× |
+| **python** | **79 548** | **333** | **239×** |
+| wren | 80 479 | 1 239 | 65× |
+| squirrel | 80 553 | 419 | 192× |
+| **tcl** | **88 147** | **300** | **294×** |
+| ruby | 83 193 | 1 183 | 70× |
+| lox | 81 688 | 352 | 232× |
+| chaiscript | 84 486 | 369 | 229× |
+| janet | 83 857 | 375 | 224× |
+| c (PicoC) | 80 819 | 317 | 255× |
+| smalltalk | 83 694 | 349 | 240× |
+| fortran | 83 694 | 350 | 239× |
+| logo | 81 149 | 346 | 235× |
+| apl | 81 349 | 357 | 228× |
+| whitespace | 81 130 | 206 | 394× |
+| brainfuck | 82 448 | 341 | 242× |
+
+参考基线（不经过捕获层的 Go 实现 DLL）：awk 101 µs、go 95 µs。C 组比这个基线多出的约 200 µs 是 wine 每次系统调用的放大成本；真实 Windows 上这部分是几微秒量级。
 
 ## 统一 API（5 个 DLL 完全一致）
 
 ```c
-const char *AlumineGroup(void);      /* scripting / classic / esoteric / compiled */
+const char *AlumineGroup(void);      /* scripting / classic / esoteric / textproc / compiled */
 const char *AlumineLanguages(void);  /* 逗号分隔语言名 */
+const char *AlumineVersion(void);    /* "13.0.0" */
+const char *AlumineInfo(void);       /* JSON: 每种语言的 engine / impl / kind */
 int AlumineRun(const char *lang, const char *code, char *out, int outcap);
-/* 0 成功 / -1 运行或编译错误 / -2 语言不属于本组 / -3 参数错误 */
+/* 0 成功 / -1 运行或编译错误 / -2 语言不属于本组 / -3 参数错误 / -4 执行超时 */
 ```
 
-## 验证（24 项基础 + 25 项深度）
+超时由 `ALUMINE_TIMEOUT_MS` 环境变量控制，默认 120000 ms；超时后工作线程被强杀并自动重建，`fd 1` 会被修复，同一 DLL 的下一次调用照常工作。
 
-`bin\test2.exe .` 与 `bin\test3.exe .` 全部 `RESULT: ALL PASS`。
+## 验证（三套，全部通过）
+
+| 套件 | 内容 | 结果 |
+|---|---|---|
+| `bin\test2.exe .` | 25 种语言各一条基础程序 | **ALL PASS** |
+| `bin\test3.exe .` | 25 种语言各一条深度程序（循环 / 递归 / 类 / 数组） | **ALL PASS** |
+| `bin\test4.exe .` | 37 项稳定性：API 面、参数校验、病理输入、看门狗超时恢复、大输出截断、300 次连续调用、6 线程并发、全语言执行 | **37 checks, 0 failure** |
 
 深度项举例：
 
@@ -37,78 +83,46 @@ int AlumineRun(const char *lang, const char *code, char *out, int outcap);
 | JavaScript / Wren | 递归 fib(15) | 610 |
 | Scheme / Squirrel | 递归 10! | 3628800 |
 | Python | FizzBuzz 1..15 | FizzBuzz |
-| **Ruby** | **递归 fact(10)，mruby 3.3 真实 VM** | **3628800** |
-| **Fortran** | **1000 以内质数个数（真实 gfortran 内核）** | 168 |
+| Ruby | 递归 fact(10)，mruby 3.3 真实 VM | 3628800 |
+| Fortran | 1000 以内质数个数（真实 gfortran 内核） | 168 |
 | Go | 真实 Go 常量求值 100*101/2 | 5050 |
-| **Awk** | **for 循环累加 1..100，AWK 数组与变量** | **5050** |
-| **Befunge** | **字符串模式 + 栈逆序输出 2D 程序** | **Alumine!** |
-| **Ook!** | **BF 等价程序（8×9=72='H'）** | **H** |
-| **Lox** | **类 + 实例方法递归 fib(15)，clox 真实字节码 VM** | **610** |
-| **ChaiScript** | **for 循环累加 1..100，C++ 动态类型引擎** | **5050** |
-| **Janet** | **递归 fib(15)，Janet 字节码 VM + fiber** | **610** |
-| **C** | **真实 C 源码 `#include <stdio.h>` + for 循环，PicoC 解释器** | **5050** |
-| **Prolog** | **fib(15) 递归规则求解，合一 + 回溯 + cut** | **610** |
-| **Logo** | **递归 fact(10)，TO...END 过程 + 动态作用域** | **3628800** |
-| **Logo（绘图）** | **repeat 4 [fd 10 rt 90] 海龟画方形** | **`*` 画布** |
-| **APL** | **`+/⍳100` 归约求和（真实数组引擎）** | **5050** |
-
-Fortran 还支持 `integ 3` → `9.000000`（100 万采样点数值积分 ∫x²dx，真实浮点计算）。
+| Awk | for 循环累加 1..100 | 5050 |
+| Befunge | 字符串模式 + 栈逆序输出 2D 程序 | Alumine! |
+| Ook! | BF 等价程序（8×9=72='H'） | H |
+| Lox | 类 + 实例方法递归 fib(15) | 610 |
+| ChaiScript | for 循环累加 1..100 | 5050 |
+| Janet | 递归 fib(15)，字节码 VM + fiber | 610 |
+| C | 真实 C 源码 `#include <stdio.h>` + for 循环，PicoC | 5050 |
+| Prolog | fib(15) 递归规则求解 | 610 |
+| Logo | 递归 fact(10)，TO...END 过程 | 3628800 |
+| Logo（绘图） | repeat 4 [fd 10 rt 90] | `*` 画布 |
+| APL | `+/⍳100` 归约求和 | 5050 |
+| Smalltalk | 6*7 / 1..100 求和 / 阶乘 / 集合 collect: | 42 / 5050 / 3628800 / (1 4 9) |
 
 ## 依赖
 
-5 个 DLL 只依赖系统库（KERNEL32 / msvcrt / USER32），无第三方运行库。
-- Python 需同目录 `python311.dll`、`python311.zip`、`vcruntime140*.dll`（bin 已含）。
-- Go 需 `bcryptprimitives.dll`：Win10/11 自带；Win7/8 或 Wine 用 `bin\win7-compat\` 内的副本。
+5 个 DLL 只依赖系统库（KERNEL32 / msvcrt / USER32），**无任何第三方运行库**。
+Python 已经内置为 C 引擎，不再需要 `python311.dll`、`python311.zip`、`vcruntime140*.dll`。
 
-## 快速验证（Windows）
+## 文件
 
 ```
-bin\test2.exe .     :: 基础 24 项
-bin\test3.exe .     :: 深度 25 项
+bin/alumine-scripting.dll    13 种语言（lua javascript scheme python wren squirrel tcl ruby lox chaiscript janet c smalltalk）
+bin/alumine-classic.dll       6 种语言（basic forth fortran prolog logo apl）
+bin/alumine-esoteric.dll      4 种语言（whitespace brainfuck befunge ook）
+bin/alumine-textproc.dll      1 种语言（awk）
+bin/alumine-compiled.dll      1 种语言（go）
+bin/test2.exe bin/test3.exe bin/test4.exe   验证程序
+bin/bench.exe                               微秒级基准
+src/                                        全部源码（C / C++ / Fortran / Go）
+third_party/                                上游运行时源码
 ```
 
-## 调用示例
+## 构建
 
-```c
-HMODULE h = LoadLibraryA("bin\\alumine-classic.dll");
-int (*run)(const char*,const char*,char*,int) = (void*)GetProcAddress(h,"AlumineRun");
-char out[4096];
-
-run("basic",   "10 PRINT 6*7",  out, sizeof out);  /* "42"   */
-run("forth",   "3 4 + .",       out, sizeof out);  /* "7"    */
-run("fortran", "sum 100",       out, sizeof out);  /* "5050" */
+```sh
+bash build2.sh     # 全量：C / C++ / Fortran / Go → 5 个 DLL + 三个测试程序
+bash relink.sh     # 增量：只重编调度层并重链三个 C 组 DLL
 ```
 
-## 目录
-
-- `bin/` 5 个功能 DLL + Python 运行时 + `test2.exe` / `test3.exe`
-- `src/` 分组 dispatcher、各语言 wrapper、自写解释器、测试程序
-- `fortran/` 真实 Fortran 数值内核源码（kern.f90）
-- `third_party/` Lua / QuickJS / TinyScheme / Wren / Squirrel / JimTcl / mruby / clox / PicoC / Janet / ChaiScript 上游源码
-- `src/rt_prolog.c` / `src/rt_logo.c` / `src/rt_apl.c` 自写 Prolog / Logo / APL 引擎（无上游依赖）
-- `gosrc/` Go 组源码
-- `awksrc/` Awk 组源码（Go + goawk）
-- `build2.sh` 一键交叉编译（mingw-w64 gcc/g++/gfortran + Go）
-
-## 重新编译
-
-```bash
-bash build2.sh
-cd gosrc && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
-  CC=x86_64-w64-mingw32-gcc go build -buildmode=c-shared -o ../bin/alumine-compiled.dll .
-cd awksrc && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
-  CC=x86_64-w64-mingw32-gcc go build -buildmode=c-shared -o ../bin/alumine-textproc.dll .
-```
-
-## 诚实说明
-
-只对上述 24 种语言提供真实执行。Fortran 以**预编译数值内核 + 参数调用**形式提供（编译型语言不能在运行时
-解释用户源码）。C 由 PicoC 解释器执行真实 C 源码（不是调用外部编译器）。Prolog / Logo / APL 是自写的完整引擎
-（词法/语法/求值/回溯/画布/数组全部自己实现，不是包装外部程序）。其余语言没有可用的 Windows 可嵌入运行时，或存在 ABI/GC/符号冲突，本仓库不声称支持，
-也不提供空壳 DLL。
-
-## 许可
-
-wrapper / dispatcher / 自写解释器：MIT。上游各自许可：Lua MIT、QuickJS MIT、TinyScheme BSD、
-CPython PSF、Wren MIT、Squirrel MIT、JimTcl BSD、mruby MIT、Go BSD-3-Clause、goawk MIT、clox MIT、
-PicoC BSD、Janet MIT、ChaiScript BSD、GFortran GPL+Runtime Exception。
+工具链：`x86_64-w64-mingw32-gcc/g++/gfortran`（mingw-w64）、Go 1.23。

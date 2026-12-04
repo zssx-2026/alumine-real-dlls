@@ -42,9 +42,6 @@ API const char *lang_whitespace(void){ return "Whitespace"; }
 API int run_whitespace(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alw",0,path);
-    freopen(path,"w",stdout);
     sp=0; nh=0; nl=0; pc=0;
     len=(int)strlen(code);
     src=malloc(len+1); int n=0;
@@ -80,11 +77,6 @@ API int run_whitespace(const char *code, char *out, int outcap){
             else if(a=='\n'&&b=='\n'){ break; }
         }
     }
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int k=(int)fread(out,1,outcap-1,f); out[k>0?k:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     free(src);
     return 0;
 }

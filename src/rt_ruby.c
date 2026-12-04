@@ -34,9 +34,6 @@ API const char *lang_ruby(void){ return "Ruby"; }
 API int run_ruby(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alr",0,path);
-    freopen(path,"w",stdout);
     int ok=0;
     mrb_state *mrb=mrb_open();
     if(mrb && mrb->exc==NULL){
@@ -48,10 +45,5 @@ API int run_ruby(const char *code, char *out, int outcap){
         }
     }
     if(mrb)mrb_close(mrb);
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int n=(int)fread(out,1,outcap-1,f); out[n>0?n:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return ok?0:-1;
 }

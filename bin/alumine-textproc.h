@@ -81,6 +81,8 @@ extern "C" {
 
 extern __declspec(dllexport) char* AlumineGroup();
 extern __declspec(dllexport) char* AlumineLanguages();
+extern __declspec(dllexport) char* AlumineVersion();
+extern __declspec(dllexport) char* AlumineInfo();
 extern __declspec(dllexport) int AlumineRun(char* lang, char* code, char* out, int capacity);
 
 #ifdef __cplusplus

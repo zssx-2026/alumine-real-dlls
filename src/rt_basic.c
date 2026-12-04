@@ -161,9 +161,6 @@ API const char *lang_basic(void){ return "BASIC"; }
 API int run_basic(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alb",0,path);
-    freopen(path,"w",stdout);
     nl=0; nv=0; ng=0; nf=0;
     const char *q=code;
     while(*q&&nl<MAXLINES){
@@ -194,10 +191,5 @@ API int run_basic(const char *code, char *out, int outcap){
         if(flow==2)break;
         if(!flow)pc++;
     }
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int n=(int)fread(out,1,outcap-1,f); out[n>0?n:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return 0;
 }

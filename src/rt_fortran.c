@@ -21,19 +21,23 @@ API int run_fortran(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
     char fn[32]={0}; char arg[64]={0};
+    char res[128]={0};
     if(sscanf(code,"%31s %63s",fn,arg)<2)return -1;
     if(strcmp(fn,"sum")==0){
         int n=atoi(arg), r=0;
         alumine_fsum_(&n,&r);
-        snprintf(out,outcap,"%d",r);
+        snprintf(res,sizeof res,"%d",r);
     } else if(strcmp(fn,"primes")==0){
         int n=atoi(arg), r=0;
         alumine_nprimes_(&n,&r);
-        snprintf(out,outcap,"%d",r);
+        snprintf(res,sizeof res,"%d",r);
     } else if(strcmp(fn,"integ")==0){
         double a=atof(arg), r=0.0;
         alumine_integ_(&a,&r);
-        snprintf(out,outcap,"%.6f",r);
+        snprintf(res,sizeof res,"%.6f",r);
     } else return -1;
+    /* the group layer captures stdout through a pipe */
+    fputs(res, stdout);
+    snprintf(out,outcap,"%s",res);
     return 0;
 }

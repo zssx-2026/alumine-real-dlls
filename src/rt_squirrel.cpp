@@ -18,9 +18,6 @@ extern "C" const char *lang_squirrel(void){ return "Squirrel"; }
 extern "C" int run_squirrel(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alsq",0,path);
-    freopen(path,"w",stdout);
     HSQUIRRELVM v=sq_open(1024);
     int ok=0;
     if(v){
@@ -36,10 +33,5 @@ extern "C" int run_squirrel(const char *code, char *out, int outcap){
         }
         sq_close(v);
     }
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int n=(int)fread(out,1,outcap-1,f); out[n>0?n:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return ok?0:-1;
 }

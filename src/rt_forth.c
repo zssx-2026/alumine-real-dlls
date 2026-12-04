@@ -113,9 +113,6 @@ API const char *lang_forth(void){ return "Forth"; }
 API int run_forth(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0) return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alf",0,path);
-    freopen(path,"w",stdout);
     dsp=0; rsp=0; nw=0;
     char *buf=_strdup(code);
     const char *toks[MAXBODY]; int ntok=0;
@@ -128,11 +125,6 @@ API int run_forth(const char *code, char *out, int outcap){
         toks[ntok++]=s;
     }
     int i=0; int r=exec(toks,ntok,&i);
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int n=(int)fread(out,1,outcap-1,f); out[n>0?n:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     free(buf);
     return r;
 }

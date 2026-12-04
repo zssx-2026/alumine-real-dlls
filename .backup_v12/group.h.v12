@@ -1,0 +1,275 @@
+/* Alumine functional-group DLL dispatcher  (v12 lock-free / low-latency).
+ *
+ * One DLL = one FUNCTION category, embedding MULTIPLE real language runtimes.
+ * The DLLs are MIXED-LANGUAGE builds: C, C++17, Fortran and Go objects are
+ * produced by different compilers and linked into a single PE32+ image.
+ *
+ * Public API (every group DLL exports all of them):
+ *   const char* AlumineGroup(void);
+ *   const char* AlumineLanguages(void);
+ *   const char* AlumineVersion(void);
+ *   const char* AlumineInfo(void);      // JSON: engine/impl/kind per language
+ *   int         AlumineRun(const char* lang, const char* code, char* out, int cap);
+ *
+ * AlumineRun return codes:
+ *    0  success
+ *   -1  language runtime / compile error
+ *   -2  language not in this group
+ *   -3  bad argument (NULL pointer / cap <= 0)
+ *   -4  execution timed out (ALUMINE_TIMEOUT_MS, default 120000)
+ *
+ * Design notes (this is the performance-critical part):
+ *   - NO MUTEX. Nothing in the hot path takes a lock, so a call costs one
+ *     pipe creation, one worker thread and two copies -- no kernel mutex
+ *     round-trip, no critical section, no file system.
+ *   - READS ARE ONE SHOT: the collector drains the whole available segment
+ *     in a single ReadFile and the caller gets one memcpy of exactly the
+ *     bytes it asked for.
+ *   - WRITES ARE COPY-THEN-SWAP: the collector builds a private copy of the
+ *     output and publishes it with one InterlockedExchangePointer, so readers
+ *     never observe a half-written buffer.
+ *   - Output no longer goes through a temp file: every runtime writes into an
+ *     anonymous pipe, memory only, which removes the dominant syscall cost
+ *     (temp-file create/write/read/unlink) that used to dominate each call.
+ */
+#ifndef ALUMINE_GROUP_H
+#define ALUMINE_GROUP_H
+
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+#define API __declspec(dllexport)
+#define ALUMINE_VERSION "12.0.0"
+#define ALUMINE_MAX_TIMEOUT_MS 86400000L
+#define ALUMINE_COPY_INIT (64u * 1024u)
+
+typedef int (*rt_fn)(const char*, char*, int);
+typedef struct { const char *name; rt_fn fn; } rt_entry;
+
+static long volatile g_alumine_timeout_ms = 0;
+
+static DWORD alumine_timeout(void){
+    long v = g_alumine_timeout_ms;
+    if(v > 0) return (DWORD)v;
+    {
+        const char *e = getenv("ALUMINE_TIMEOUT_MS");
+        if(e){
+            long n = atol(e);
+            if(n > 0){
+                if(n > ALUMINE_MAX_TIMEOUT_MS) n = ALUMINE_MAX_TIMEOUT_MS;
+                g_alumine_timeout_ms = n;
+                return (DWORD)n;
+            }
+        }
+    }
+    g_alumine_timeout_ms = 120000L;
+    return 120000;
+}
+
+#define ALUMINE_SCRATCH (64u * 1024u)
+
+typedef struct {
+    rt_fn fn;
+    const char *code;
+    int rc;
+    char scratch[ALUMINE_SCRATCH];   /* per-job, so concurrent calls never share */
+} alumine_job;
+
+static DWORD WINAPI alumine_job_main(LPVOID p){
+    alumine_job *j = (alumine_job*)p;
+    /* runtimes validate their (out,cap) arguments: hand them this job's own
+       scratch buffer; the real capture happens through the pipe. Any runtime
+       that still answers through (out,cap) instead of stdout is recovered
+       from the scratch buffer after the join, so both styles work. */
+    j->scratch[0] = 0;
+    j->rc = j->fn(j->code, j->scratch, (int)sizeof j->scratch);
+    fflush(stdout);
+    return 0;
+}
+
+/* published-output slot: writers swap the pointer, readers take one copy */
+typedef struct {
+    char *volatile buf;
+    volatile long len;
+} alumine_oslot;
+
+__declspec(thread) static alumine_oslot t_oslot;
+__declspec(thread) static char *t_copy;
+__declspec(thread) static size_t t_copy_cap;
+
+static void alumine_publish(char *copy, size_t len){
+    char *old = (char*)InterlockedExchangePointer((void*volatile*)&t_oslot.buf, copy);
+    InterlockedExchange(&t_oslot.len, (long)len);
+    if(old && old != copy) free(old);
+}
+
+/* one-shot read: hand the caller exactly the bytes it can take */
+static void alumine_consume(char *out, int cap){
+    char *p = t_oslot.buf;
+    long n = t_oslot.len;
+    if(p && n > 0 && cap > 1){
+        long take = n < (long)cap - 1 ? n : (long)cap - 1;
+        memcpy(out, p, (size_t)take);
+        out[take] = 0;
+    } else {
+        out[0] = 0;
+    }
+}
+
+static int g_alumine_saved_out = -1;
+
+static void alumine_repair_stdio(void){
+    if(g_alumine_saved_out >= 0) _dup2(g_alumine_saved_out, 1);
+    clearerr(stdout);
+    fflush(stdout);
+}
+
+static int alumine_run_capture(rt_fn fn, const char *code, char *out, int cap){
+    SECURITY_ATTRIBUTES sa;
+    HANDLE rd = NULL, wr = NULL, th = NULL;
+    int fdw = -1, saved = -1;
+    alumine_job job;
+    size_t used = 0;
+    DWORD start, elapsed, limit;
+    int rc = -1;
+
+    if(!fn || !code || !out || cap <= 0) return -3;
+    out[0] = 0;
+    if(g_alumine_saved_out < 0) g_alumine_saved_out = _dup(1);
+
+    sa.nLength = sizeof sa;
+    sa.bInheritHandle = TRUE;
+    sa.lpSecurityDescriptor = NULL;
+    if(!CreatePipe(&rd, &wr, &sa, 1u << 20)) return fn(code, out, cap);
+
+    fdw = _open_osfhandle((intptr_t)wr, _O_WRONLY | _O_BINARY);
+    if(fdw < 0){ CloseHandle(wr); CloseHandle(rd); return fn(code, out, cap); }
+
+    saved = _dup(1);
+    _dup2(fdw, 1);
+
+    if(!t_copy){
+        t_copy_cap = ALUMINE_COPY_INIT;
+        t_copy = (char*)malloc(t_copy_cap);
+        if(!t_copy){ t_copy_cap = 0; }
+    }
+
+    job.fn = fn; job.code = code; job.rc = -1;
+    th = CreateThread(NULL, 64u*1024u*1024u, alumine_job_main, &job, 0, NULL);
+    if(!th){
+        _dup2(saved, 1); _close(saved); _close(fdw); CloseHandle(rd);
+        return fn(code, out, cap);
+    }
+
+    limit = alumine_timeout();
+    start = GetTickCount();
+
+    for(;;){
+        DWORD avail = 0, got = 0;
+        if(PeekNamedPipe(rd, NULL, 0, NULL, &avail, NULL) && avail > 0){
+            /* READ IN ONE SHOT: take the whole available segment at once */
+            size_t need = used + (size_t)avail + 1;
+            if(need > t_copy_cap){
+                size_t ncap = t_copy_cap ? t_copy_cap : ALUMINE_COPY_INIT;
+                while(ncap < need) ncap *= 2;
+                {
+                    char *nb = (char*)realloc(t_copy, ncap);
+                    if(!nb) break;
+                    t_copy = nb; t_copy_cap = ncap;
+                }
+            }
+            if(!ReadFile(rd, t_copy + used, avail, &got, NULL) || got == 0) break;
+            used += got;
+            continue;
+        }
+        if(WaitForSingleObject(th, 0) == WAIT_OBJECT_0) break;
+        elapsed = GetTickCount() - start;
+        if(elapsed > limit){
+            TerminateThread(th, 0);
+            CloseHandle(th); th = NULL;
+            rc = -4;
+            goto done;
+        }
+        SwitchToThread();
+    }
+    /* the writer has exited: drain the tail in one shot too */
+    for(;;){
+        DWORD avail = 0, got = 0;
+        if(!PeekNamedPipe(rd, NULL, 0, NULL, &avail, NULL) || avail == 0) break;
+        if(used + (size_t)avail + 1 > t_copy_cap){
+            size_t need = used + (size_t)avail + 1, ncap = t_copy_cap ? t_copy_cap : ALUMINE_COPY_INIT;
+            while(ncap < need) ncap *= 2;
+            {
+                char *nb = (char*)realloc(t_copy, ncap);
+                if(!nb) break;
+                t_copy = nb; t_copy_cap = ncap;
+            }
+        }
+        if(!ReadFile(rd, t_copy + used, avail, &got, NULL) || got == 0) break;
+        used += got;
+    }
+    rc = job.rc;
+
+done:
+    if(th){ WaitForSingleObject(th, INFINITE); CloseHandle(th); }
+    _dup2(saved, 1);
+    _close(saved);
+    _close(fdw);
+    CloseHandle(rd);
+    clearerr(stdout);
+
+    if(used == 0 && job.scratch[0]){
+        size_t n = strlen(job.scratch);
+        if(n + 1 > t_copy_cap){
+            size_t ncap = t_copy_cap ? t_copy_cap : ALUMINE_COPY_INIT;
+            while(ncap < n + 1) ncap *= 2;
+            {
+                char *nb = (char*)realloc(t_copy, ncap);
+                if(nb){ t_copy = nb; t_copy_cap = ncap; }
+            }
+        }
+        if(t_copy && t_copy_cap > n){
+            memcpy(t_copy, job.scratch, n);
+            used = n;
+        }
+    }
+    if(t_copy){
+        t_copy[used < t_copy_cap ? used : t_copy_cap - 1] = 0;
+        /* COPY-THEN-SWAP: publish a private copy, readers swap in later */
+        {
+            char *pub = (char*)malloc(used + 1);
+            if(pub){
+                memcpy(pub, t_copy, used);
+                pub[used] = 0;
+                alumine_publish(pub, used);
+            }
+        }
+    }
+    if(rc == -4){
+        alumine_repair_stdio();
+        if(cap > 1){
+            strncpy(out, "[alumine] execution timeout", (size_t)cap - 1);
+            out[cap - 1] = 0;
+        }
+        return -4;
+    }
+    alumine_consume(out, cap);
+    return rc;
+}
+
+static int dispatch(const rt_entry *tab, const char *lang, const char *code, char *out, int cap){
+    const rt_entry *e;
+    if(!lang || !code || !out || cap <= 0) return -3;
+    for(e = tab; e->name; e++){
+        if(strcmp(e->name, lang) == 0) return alumine_run_capture(e->fn, code, out, cap);
+    }
+    return -2;
+}
+
+API const char *AlumineVersion(void){ return ALUMINE_VERSION; }
+
+#endif /* ALUMINE_GROUP_H */

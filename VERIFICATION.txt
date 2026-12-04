@@ -1,9 +1,14 @@
-Alumine Real Language DLLs — 功能分组 + 深度执行版 (v10)
+Alumine Real Language DLLs — 功能分组 + 深度执行版 (v13)
 验证环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
 验证时间: 2026-12-04
-============================================================
 
-【基础验证】 bin/test2.exe .    (24 项, 24 种语言)
+版本: 13.0.0    语言: 25    功能分组 DLL: 5
+捕获层: 无互斥锁 / 复用管道与 64MB 栈工作线程 / PeekNamedPipe 一次读完整段 / 写入拷贝后换指针
+Python: 自写纯 C 解释器 (Alumine C engine)，不再依赖 CPython
+
+============================================================
+【基础验证】 bin/test2.exe .
+Alumine functional-group DLL verification
 [PASS] scripting  lua        rc=0 out="3
 "
 [PASS] scripting  javascript rc=0 out="42
@@ -41,10 +46,14 @@ Alumine Real Language DLLs — 功能分组 + 深度执行版 (v10)
 "
 [PASS] scripting  janet      rc=0 out="42
 "
+[PASS] scripting  smalltalk  rc=0 out="42
+"
 [PASS] scripting  c          rc=0 out="42
 "
+RESULT: ALL PASS
 
-【深度验证】 bin/test3.exe .   (循环/递归/过程/类级程序, 25 项)
+【深度验证】 bin/test3.exe .
+Alumine deep-program verification (loops / recursion / functions)
 [PASS] scripting  lua        rc=0 out="5050
 "
 [PASS] scripting  javascript rc=0 out="610
@@ -73,6 +82,10 @@ Alumine Real Language DLLs — 功能分组 + 深度执行版 (v10)
 "
 [PASS] scripting  janet      rc=0 out="610
 "
+[PASS] scripting  smalltalk  rc=0 out="3628800
+"
+[PASS] scripting  smalltalk  rc=0 out="5050
+"
 [PASS] scripting  c          rc=0 out="5050
 "
 [PASS] classic    prolog     rc=0 out="610
@@ -85,12 +98,44 @@ Alumine Real Language DLLs — 功能分组 + 深度执行版 (v10)
 [PASS] compiled   go         rc=0 out="5050"
 RESULT: ALL PASS
 
-【DLL 清单】
-bin/alumine-classic.dll                       763 KB
-bin/alumine-compiled.dll                     7999 KB
-bin/alumine-esoteric.dll                      652 KB
-bin/alumine-scripting.dll                   20109 KB
-bin/alumine-textproc.dll                     7080 KB
-bin/python311.dll                            5664 KB
-bin/vcruntime140_1.dll                         48 KB
-bin/vcruntime140.dll                          116 KB
+【稳定性验证】 bin/test4.exe .
+[PASS] load alumine-scripting.dll
+[PASS] load alumine-classic.dll
+[PASS] load alumine-esoteric.dll
+[PASS] load alumine-textproc.dll
+[PASS] load alumine-compiled.dll
+[PASS] alumine-scripting.dll group()
+[PASS] alumine-classic.dll group()
+[PASS] alumine-esoteric.dll group()
+[PASS] alumine-textproc.dll group()
+[PASS] alumine-compiled.dll group()
+[PASS] alumine-scripting.dll version()
+[PASS] alumine-classic.dll version()
+[PASS] alumine-esoteric.dll version()
+[PASS] alumine-textproc.dll version()
+[PASS] alumine-compiled.dll version()
+[PASS] alumine-scripting.dll info()
+[PASS] alumine-classic.dll info()
+[PASS] alumine-esoteric.dll info()
+[PASS] alumine-textproc.dll info()
+[PASS] alumine-compiled.dll info()
+[PASS] guard: NULL lang -> -3
+[PASS] guard: NULL code -> -3
+[PASS] guard: NULL out -> -3
+[PASS] guard: cap=0 -> -3
+[PASS] guard: cap<0 -> -3
+[PASS] guard: unknown lang -> -2
+[PASS] degenerate: empty program
+[PASS] degenerate: unbalanced parens
+[PASS] degenerate: binary garbage
+[PASS] degenerate: binary into brainfuck
+[PASS] stress: 200KB source
+[PASS] watchdog: infinite loop -> -4
+[PASS] watchdog: DLL recovers after timeout
+[PASS] safety: 500KB output into 64KB buffer
+[PASS] stability: 300 sequential calls
+[PASS] stability: 6 threads x 20 calls
+[PASS] stability: every language executes and returns
+
+37 checks, 0 failure(s)
+STABILITY: ALL PASS

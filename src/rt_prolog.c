@@ -733,22 +733,10 @@ static DWORD WINAPI pl_worker(LPVOID pv){
 }
 
 API int run_prolog(const char *code,char *out,int outcap){
-    int saved; char path[MAX_PATH]; FILE *f; int n; int rc;
-    PlArg arg; HANDLE th;
+    int rc;
     if(!code||!out||outcap<=0) return -3;
-    out[0]=0;
-    saved=_dup(1);
-    GetTempFileNameA(".","alpl",0,path);
-    freopen(path,"w",stdout);
-    arg.code=code; arg.rc=0;
-    th=CreateThread(NULL, 64u*1024u*1024u, pl_worker, &arg, 0, NULL);
-    if(th){ WaitForSingleObject(th, INFINITE); CloseHandle(th); rc=arg.rc; }
-    else rc=run_prolog_core(code);
-    fflush(stdout);
-    f=fopen(path,"rb");
-    if(f){ n=(int)fread(out,1,(size_t)(outcap-1),f); if(n<0)n=0; out[n]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
+    (void)out; (void)outcap;
+    rc=run_prolog_core(code);
     arena_free();
     return rc;
 }

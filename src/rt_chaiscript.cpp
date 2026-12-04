@@ -12,16 +12,17 @@
 
 extern "C" const char *lang_chaiscript(void){ return "ChaiScript"; }
 
+/* the engine builds its stdlib once per worker thread; constructing it on
+   every call was ~3 ms of pure setup */
+__declspec(thread) static chaiscript::ChaiScript *t_alumine_chai = 0;
+
 extern "C" int run_chaiscript(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alch",0,path);
-    freopen(path,"w",stdout);
     int ok=0;
     try {
-        chaiscript::ChaiScript chai;
-        chai.eval(std::string(code));
+        if(!t_alumine_chai) t_alumine_chai = new chaiscript::ChaiScript();
+        t_alumine_chai->eval(std::string(code));
         ok=1;
     } catch (const chaiscript::exception::eval_error &e) {
         fputs(e.pretty_print().c_str(), stdout);
@@ -31,10 +32,5 @@ extern "C" int run_chaiscript(const char *code, char *out, int outcap){
         ok=0;
     }
     std::cout.flush();
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int n=(int)fread(out,1,outcap-1,f); out[n>0?n:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return ok?0:-1;
 }

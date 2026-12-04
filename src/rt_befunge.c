@@ -22,9 +22,6 @@ API const char *lang_befunge(void){ return "Befunge"; }
 API int run_befunge(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","albf",0,path);
-    freopen(path,"w",stdout);
 
     static char g[H][W];
     memset(g,' ',sizeof g);
@@ -87,10 +84,5 @@ API int run_befunge(const char *code, char *out, int outcap){
     }
     err=1; /* ran past step budget */
 done:
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int n=(int)fread(out,1,outcap-1,f); out[n>0?n:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return err? -1:0;
 }

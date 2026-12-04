@@ -75,6 +75,7 @@ int main(int argc,char**argv){
     check(dir,"scripting","lox","print 6*7;","42");
     check(dir,"scripting","chaiscript","print(6*7);","42");
     check(dir,"scripting","janet","(print (* 6 7))","42");
+    check(dir,"scripting","smalltalk","Transcript show: (6*7) printString; cr","42");
     check(dir,"scripting","c",
         "#include <stdio.h>\nint main(){printf(\"%d\\n\",6*7);return 0;}","42");
     printf(failures?"RESULT: %d FAILURE(S)\n":"RESULT: ALL PASS\n",failures);

@@ -102,6 +102,10 @@ int main(int argc,char**argv){
     check(dir,"scripting","janet",
         "(defn fib [n] (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))\n"
         "(print (fib 15))","610");
+    check(dir,"scripting","smalltalk",
+        "| f | f := [:n | n < 2 ifTrue: [1] ifFalse: [n * (f value: n - 1)]]. Transcript show: (f value: 10) printString; cr","3628800");
+    check(dir,"scripting","smalltalk",
+        "Transcript show: ((1 to: 100) inject: 0 into: [:a :b | a + b]) printString; cr","5050");
     check(dir,"scripting","c",
         "#include <stdio.h>\n"
         "int main(){int s=0;for(int i=1;i<=100;i++){s+=i;}printf(\"%d\\n\",s);return 0;}","5050");

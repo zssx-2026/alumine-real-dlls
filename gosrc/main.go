@@ -36,6 +36,15 @@ func AlumineGroup() *C.char { return C.CString("compiled") }
 //export AlumineLanguages
 func AlumineLanguages() *C.char { return C.CString("go") }
 
+//export AlumineVersion
+func AlumineVersion() *C.char { return C.CString("11.1.0") }
+
+//export AlumineInfo
+func AlumineInfo() *C.char {
+	return C.CString(`{"dll":"alumine-compiled.dll","group":"compiled","version":"11.1.0","build":{"compilers":["Go 1.23 (buildmode=c-shared)"],"link":"Go runtime + go/parser + go/types -> one PE32+ image"},` +
+		`"languages":[{"name":"go","engine":"Go 1.23 runtime","impl":"Go","kind":"compiler-evaluator"}]}`)
+}
+
 //export AlumineRun
 func AlumineRun(lang *C.char, code *C.char, out *C.char, capacity C.int) C.int {
 	if lang == nil || code == nil || out == nil || capacity <= 0 {

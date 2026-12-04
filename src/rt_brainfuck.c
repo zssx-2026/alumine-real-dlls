@@ -8,9 +8,6 @@ API const char *lang_brainfuck(void){ return "Brainfuck"; }
 API int run_brainfuck(const char *code, char *out, int outcap){
     if(!code||!out||outcap<=0)return -3;
     out[0]=0;
-    int saved=_dup(1);
-    char path[MAX_PATH]; GetTempFileNameA(".","alb",0,path);
-    freopen(path,"w",stdout);
     static unsigned char tape[30000];
     memset(tape,0,sizeof tape);
     int p=0, i=0, n=(int)strlen(code), ok=1;
@@ -37,10 +34,5 @@ API int run_brainfuck(const char *code, char *out, int outcap){
         i++;
     }
     free(jump); free(stack);
-    fflush(stdout);
-    FILE *f=fopen(path,"rb");
-    if(f){ int m=(int)fread(out,1,outcap-1,f); out[m>0?m:0]=0; fclose(f); }
-    remove(path);
-    _dup2(saved,1); _close(saved); clearerr(stdout);
     return ok?0:-1;
 }

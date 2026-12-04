@@ -36,6 +36,15 @@ func AlumineGroup() *C.char { return C.CString("textproc") }
 //export AlumineLanguages
 func AlumineLanguages() *C.char { return C.CString("awk") }
 
+//export AlumineVersion
+func AlumineVersion() *C.char { return C.CString("11.1.0") }
+
+//export AlumineInfo
+func AlumineInfo() *C.char {
+	return C.CString(`{"dll":"alumine-textproc.dll","group":"textproc","version":"11.1.0","build":{"compilers":["Go 1.23 (buildmode=c-shared)"],"link":"goawk engine + Go runtime -> one PE32+ image"},` +
+		`"languages":[{"name":"awk","engine":"goawk v1.32.0 (POSIX AWK)","impl":"Go","kind":"interpreter"}]}`)
+}
+
 //export AlumineRun
 func AlumineRun(lang *C.char, code *C.char, out *C.char, capacity C.int) C.int {
 	if lang == nil || code == nil || out == nil || capacity <= 0 {
