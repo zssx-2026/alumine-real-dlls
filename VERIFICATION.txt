@@ -1,13 +1,7 @@
-Alumine Real Language DLLs — 功能分组 + 深度执行版 (v13)
-验证环境: Windows x86-64 (wine64 6.0.3, PE32+ DLL 直接 LoadLibrary 执行)
-验证时间: 2026-12-04
-
-版本: 13.0.0    语言: 25    功能分组 DLL: 5
-捕获层: 无互斥锁 / 复用管道与 64MB 栈工作线程 / PeekNamedPipe 一次读完整段 / 写入拷贝后换指针
-Python: 自写纯 C 解释器 (Alumine C engine)，不再依赖 CPython
-
+ALUMINE v14.1.0 — VERIFICATION RECORD
 ============================================================
-【基础验证】 bin/test2.exe .
+
+--- test2: 25-language basics ---
 Alumine functional-group DLL verification
 [PASS] scripting  lua        rc=0 out="3
 "
@@ -52,7 +46,7 @@ Alumine functional-group DLL verification
 "
 RESULT: ALL PASS
 
-【深度验证】 bin/test3.exe .
+--- test3: 25-language depth ---
 Alumine deep-program verification (loops / recursion / functions)
 [PASS] scripting  lua        rc=0 out="5050
 "
@@ -98,7 +92,7 @@ Alumine deep-program verification (loops / recursion / functions)
 [PASS] compiled   go         rc=0 out="5050"
 RESULT: ALL PASS
 
-【稳定性验证】 bin/test4.exe .
+--- test4: stability (37) ---
 [PASS] load alumine-scripting.dll
 [PASS] load alumine-classic.dll
 [PASS] load alumine-esoteric.dll
@@ -139,3 +133,55 @@ RESULT: ALL PASS
 
 37 checks, 0 failure(s)
 STABILITY: ALL PASS
+
+--- test5: hardening (10) ---
+[PASS] all five group DLLs load
+[PASS] handles stay flat across 2000 calls
+[PASS] private bytes stay flat across 2000 calls
+[PASS] 200 random programs x 5 DLLs never crash
+[PASS] 16 threads x 50 calls stay correct
+[PASS] five consecutive timeouts all recovered
+[PASS] lua still answers after the timeouts
+[PASS] runaway recursion is isolated, host survives
+[PASS] python still answers after a fault
+[PASS] 1 MB source is accepted
+
+10 checks, 0 failure(s)
+HARDENING: ALL PASS
+
+--- bench: microsecond benchmark ---
+language         min us     avg us     p99 us        n
+------------------------------------------------------------
+lua               239.1      295.5      434.6      120
+javascript        407.4      458.8      550.6      120
+scheme            515.5      554.5      695.8      120
+python            247.6      278.8      311.6       20
+wren              867.0      916.0     1061.9      120
+squirrel          255.1      309.8      525.0      120
+tcl               210.9      249.0      291.7      120
+ruby              733.9      798.1     1063.6      120
+lox               204.4      245.8      376.8      120
+chaiscript        204.6      252.7      343.0      120
+janet             208.8      247.8      303.2      120
+c                 174.6      197.3      242.2      120
+smalltalk         203.2      250.2      331.8      120
+basic             205.2      254.5      345.9      120
+forth             208.9      249.5      283.9      120
+fortran           219.4      239.5      267.8       20
+prolog            208.4      256.7      321.4      120
+logo              219.7      261.7      324.9      120
+apl               208.2      247.5      291.6      120
+whitespace        121.2      152.9      186.8      120
+brainfuck         216.2      268.3      333.0      120
+befunge           205.8      238.3      277.6      120
+ook               217.7      276.3      389.9      120
+awk                42.7       78.9      136.0      120
+go                 30.3       46.1      124.6       20
+
+--- DLL payload ---
+alumine-classic.dll                   786,315 bytes
+alumine-compiled.dll                8,194,567 bytes
+alumine-esoteric.dll                  677,038 bytes
+alumine-scripting.dll              20,657,257 bytes
+alumine-textproc.dll                7,254,122 bytes
+TOTAL                              37,569,299 bytes

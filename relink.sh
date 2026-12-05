@@ -34,4 +34,5 @@ $CC -shared -o bin/alumine-esoteric.dll obj/group_esoteric.o obj/rt_whitespace.o
 $CC -o bin/test2.exe src/test2.c
 $CC -o bin/test3.exe src/test3.c
 $CC -o bin/test4.exe src/test4.c
+$CC -o bin/test5.exe src/test5.c -lpsapi
 echo "relink ok"

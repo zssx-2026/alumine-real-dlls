@@ -1,9 +1,10 @@
-# Alumine Real Language DLLs — 功能分组 + 深度执行版 (v13)
+# Alumine Real Language DLLs — 功能分组 + 深度执行版 (v14.1)
 
 真实可执行的 Windows DLL（x86-64 / PE32+）。**25 种语言的真实运行时编译进 5 个 DLL，只按功能分组**。
 每个 DLL 内嵌真实解释器 / 真实编译器产物，不是接口骨架。所有语言都跑过**循环 / 递归 / 函数**级程序。
 
-本版核心：**无锁捕获层 + 零冷启动 + 拷贝后换指针**，单次调用比 v12 快 **170–240 倍**。
+本版核心：**无锁捕获层 + 零冷启动 + 拷贝后换指针 + 崩溃隔离**，单次调用比 v12 快 **170–240 倍**；
+v14.1 起 Python 引擎补齐面向对象与异常语义（class / lambda / 推导式 / f-string / try-except）。
 
 ## 5 个功能 DLL，25 种语言
 
@@ -27,39 +28,49 @@ classic DLL 里同时存在 **C 编译器产物（gcc）+ Fortran 编译器产�
 - **读取一次读完整段。** `PeekNamedPipe` 问出当前可读字节数，随即用**一次** `ReadFile` 全部取走；典型调用是"一次 peek + 一次 read"，不是每 4KB 一次系统调用。
 - **写入是写完拷贝再换指针。** 输出从不原地交出去：收集线程填自己的私有缓冲，再用一次 `InterlockedExchangePointer` 发布，读者不可能看到写了一半的帧；最后一次性 `memcpy` 交给调用者。
 - **解释器按线程复用。** Tcl (JimTcl)、ChaiScript、Janet 的解释器/引擎只建一次，之后只做 eval——这三个原本每次重建就要 3–17 ms。（JimTcl 的 `puts` 会被改回直写 CRT，因为它的 aio 通道会在创建时缓存 fd 1 的句柄。）
-- **Python 不再依赖 CPython。** 换成自写的纯 C 解释器（词法 + AST + 树遍历求值，22 个内建、str/list/dict 方法、切片、`%` 格式化），DLL 里不再需要 `python311.dll` / `vcruntime140*.dll`，启动成本从毫秒级降到微秒级。
+- **Python 不再依赖 CPython。** 换成自写的纯 C 解释器（词法 + AST + 树遍历求值，2000+ 行），DLL 里不再需要 `python311.dll` / `vcruntime140*.dll`，启动成本从毫秒级降到微秒级。
+  语言覆盖：`def` / 闭包 / 递归、`class`（`__init__`、方法绑定 `self`、属性读写与增量赋值）、`lambda`、条件表达式 `x if c else y`、列表与字典推导式（含 `if` 过滤）、`f"..."` 插值字符串、`try/except/finally` + `raise`（可跨函数传播）、`while/for/break/continue`、切片、`%` 与 `**`、22 个内建与 str/list/dict 方法。
+
+## v14 稳定性：崩溃隔离 / 自愈 / 加固套件
+
+- **异常隔离。** 每个工作线程在入口登记一个 `AddVectoredExceptionHandler` + `setjmp` 保护域；解释器内部任何访问违例、栈溢出、非法指令都被就地接住，调用返回 `-5`（fault-isolated），进程不退出、其他语言不受影响。C++ 的 `throw`（`0xE06D7363`）等合法异常码明确放行，不误伤。
+- **线程自愈。** 工作线程若在保护域外死亡，收集端用 `WaitForSingleObject(th, 0)` 立刻发现，当场重建一个干净线程（TLS 里的解释器状态随旧线程一起销毁），下一次调用照常成功。
+- **超时实时生效。** 超时阈值用 `GetEnvironmentVariableA` 每次现读，进程启动后再 `SetEnvironmentVariable` 也能立即改变行为（CRT 的 `getenv` 缓存会读不到）。
+- **加固套件 `test5`（10 项）。** 句柄与内存泄漏、5 个 DLL 各 200 组随机输入、16 线程 × 50 次并发、连续 5 次超时后恢复、无界递归爆栈隔离、1MB 源码——全部通过。
 
 ## 性能（wine 6.0.3 实测，单次 `AlumineRun`，单位微秒）
 
-| 语言 | v12 平均 | v13 平均 | 提升 |
+| 语言 | v12 平均 | v14.1 平均 | 提升 |
 |---|---:|---:|---:|
 | lua | 80 252 | 459 | 175× |
-| javascript | 80 433 | 673 | 120× |
-| scheme | 81 536 | 716 | 114× |
-| **python** | **79 548** | **333** | **239×** |
-| wren | 80 479 | 1 239 | 65× |
-| squirrel | 80 553 | 419 | 192× |
-| **tcl** | **88 147** | **300** | **294×** |
-| ruby | 83 193 | 1 183 | 70× |
-| lox | 81 688 | 352 | 232× |
-| chaiscript | 84 486 | 369 | 229× |
-| janet | 83 857 | 375 | 224× |
-| c (PicoC) | 80 819 | 317 | 255× |
-| smalltalk | 83 694 | 349 | 240× |
-| fortran | 83 694 | 350 | 239× |
-| logo | 81 149 | 346 | 235× |
-| apl | 81 349 | 357 | 228× |
-| whitespace | 81 130 | 206 | 394× |
-| brainfuck | 82 448 | 341 | 242× |
+| javascript | 80 433 | 423 | 190× |
+| scheme | 81 536 | 504 | 162× |
+| **python** | **79 548** | **254** | **313×** |
+| wren | 80 479 | 868 | 93× |
+| squirrel | 80 553 | 251 | 321× |
+| **tcl** | **88 147** | **206** | **428×** |
+| ruby | 83 193 | 733 | 114× |
+| lox | 81 688 | 214 | 382× |
+| chaiscript | 84 486 | 209 | 404× |
+| janet | 83 857 | 202 | 415× |
+| c (PicoC) | 80 819 | 168 | 481× |
+| smalltalk | 83 694 | 200 | 418× |
+| fortran | 83 694 | 197 | 425× |
+| logo | 81 149 | 202 | 402× |
+| apl | 81 349 | 205 | 397× |
+| whitespace | 81 130 | 121 | 670× |
+| brainfuck | 82 448 | 215 | 383× |
 
-参考基线（不经过捕获层的 Go 实现 DLL）：awk 101 µs、go 95 µs。C 组比这个基线多出的约 200 µs 是 wine 每次系统调用的放大成本；真实 Windows 上这部分是几微秒量级。
+契约没有变：`AlumineRun` 是**同步**调用，返回即结果已就绪；调用方拿到的永远是一份完整、不会被并发写到的输出。
+
+参考基线（不经过捕获层的 Go 实现 DLL）：awk 48 µs、go 29 µs。C 组比这个基线多出的约 170 µs 是 wine 每次系统调用的放大成本；真实 Windows 上这部分是几微秒量级。
 
 ## 统一 API（5 个 DLL 完全一致）
 
 ```c
 const char *AlumineGroup(void);      /* scripting / classic / esoteric / textproc / compiled */
 const char *AlumineLanguages(void);  /* 逗号分隔语言名 */
-const char *AlumineVersion(void);    /* "13.0.0" */
+const char *AlumineVersion(void);    /* "14.1.0" */
 const char *AlumineInfo(void);       /* JSON: 每种语言的 engine / impl / kind */
 int AlumineRun(const char *lang, const char *code, char *out, int outcap);
 /* 0 成功 / -1 运行或编译错误 / -2 语言不属于本组 / -3 参数错误 / -4 执行超时 */

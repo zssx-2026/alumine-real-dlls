@@ -61,7 +61,7 @@ static void arena_reset(void){
 }
 
 /* ============================ values ============================ */
-enum { P_NONE, P_BOOL, P_INT, P_FLOAT, P_STR, P_LIST, P_TUPLE, P_DICT, P_FUNC, P_BUILTIN };
+enum { P_NONE, P_BOOL, P_INT, P_FLOAT, P_STR, P_LIST, P_TUPLE, P_DICT, P_FUNC, P_BUILTIN, P_CLASS, P_INSTANCE };
 
 typedef struct PObj PObj;
 typedef struct Node Node;
@@ -78,6 +78,7 @@ struct PObj {
     char **params; PObj **defvals; int np, hasvar;   /* function */
     Node *body; Env *env;
     int bid;
+    PObj *cls;                                       /* instance -> class */
 };
 
 struct Env {
@@ -219,7 +220,7 @@ static char *pstr_of(PObj *o){
 }
 
 /* ============================ tokens ============================ */
-enum { T_EOF, T_NAME, T_NUM, T_STR, T_NL, T_INDENT, T_DEDENT, T_OP };
+enum { T_EOF, T_NAME, T_NUM, T_STR, T_FSTR, T_NL, T_INDENT, T_DEDENT, T_OP };
 
 typedef struct { int t; char *s; long i; double d; int isflt; } Tok;
 
@@ -278,6 +279,29 @@ static void tokenize(const char *src){
         if(*p == '\r'){ p++; continue; }
         if(*p == '\\' && p[1] == '\n'){ p += 2; continue; }
 
+        if((*p == 'f' || *p == 'F') && (p[1] == '"' || p[1] == '\'')){
+            char quote = p[1];
+            char fbuf[16384]; int fn = 0;
+            p += 2;
+            while(*p && *p != quote && fn < 16383){
+                if(*p == '\\' && p[1]){
+                    p++;
+                    switch(*p){
+                        case 'n': fbuf[fn++] = '\n'; break;
+                        case 't': fbuf[fn++] = '\t'; break;
+                        case '\\': fbuf[fn++] = '\\'; break;
+                        default: fbuf[fn++] = *p; break;
+                    }
+                    p++;
+                    continue;
+                }
+                fbuf[fn++] = *p++;
+            }
+            fbuf[fn] = 0;
+            if(*p == quote) p++;
+            add_tok(T_FSTR, fbuf, (size_t)fn, 0, 0, 0);
+            continue;
+        }
         if(*p == '"' || *p == '\''){
             char quote = *p++;
             char buf[16384]; int n = 0;
@@ -353,7 +377,8 @@ enum {
     N_BIN, N_UN, N_CMP, N_AND, N_OR, N_NOT,
     N_CALL, N_INDEX, N_SLICE, N_ATTR, N_LIST, N_TUPLE, N_DICT,
     N_ASSIGN, N_AUG, N_IF, N_WHILE, N_FOR, N_DEF, N_RETURN,
-    N_BREAK, N_CONTINUE, N_PASS, N_EXPR, N_BLOCK
+    N_BREAK, N_CONTINUE, N_PASS, N_EXPR, N_BLOCK,
+    N_LISTCOMP, N_DICTCOMP, N_FSTR, N_CLASS, N_TRY, N_RAISE
 };
 
 struct Node {
@@ -373,6 +398,7 @@ static Node *mk1(int k, Node *a){ Node *n = mk(k); n->a = a; return n; }
 
 /* ============================ parser ============================ */
 static Node *parse_expr(void);
+static Node *parse_expr_nt(void);
 static Node *parse_suite(void);
 
 static Tok *cur(void){ return &g_tk[g_tp]; }
@@ -398,7 +424,41 @@ static Node *parse_atom(void){
         return n;
     }
     if(t->t == T_STR){ Node *n = mk(N_STR); n->s = t->s; g_tp++; return n; }
+    if(t->t == T_FSTR){ Node *n = mk(N_FSTR); n->s = t->s; g_tp++; return n; }
     if(t->t == T_NAME){
+        if(!strcmp(t->s, "lambda")){
+            /* lambda params ": " expression  -> a function node */
+            Node *n = mk(N_DEF);
+            int cap = 8;
+            n->s = astr("<lambda>");
+            n->kids = (Node**)amalloc(sizeof(Node*) * (size_t)cap);
+            n->n = 0;
+            g_tp++;
+            while(!is_op(":") && cur()->t != T_EOF){
+                Node *p = mk(N_NAME);
+                if(cur()->t == T_NAME){ p->s = cur()->s; g_tp++; }
+                if(is_op("=")){ g_tp++; p->a = parse_expr(); }
+                if(n->n >= cap){
+                    Node **nk;
+                    cap *= 2;
+                    nk = (Node**)amalloc(sizeof(Node*) * (size_t)cap);
+                    memcpy(nk, n->kids, sizeof(Node*) * (size_t)n->n);
+                    n->kids = nk;
+                }
+                n->kids[n->n++] = p;
+                if(is_op(",")){ g_tp++; continue; }
+                break;
+            }
+            expect_op(":");
+            {
+                Node *blk = mk(N_BLOCK);
+                Node *ret = mk(N_RETURN);
+                ret->a = parse_expr();
+                push_kid(blk, ret);
+                n->b = blk;
+            }
+            return n;
+        }
         if(!strcmp(t->s, "True")){ g_tp++; return mk(N_BOOL); }
         if(!strcmp(t->s, "False")){ Node *n = mk(N_BOOL); n->i = 0; g_tp++; return n; }
         if(!strcmp(t->s, "None")){ g_tp++; return mk(N_NONE); }
@@ -427,10 +487,27 @@ static Node *parse_atom(void){
     if(is_op("[")){
         Node *n = mk(N_LIST);
         g_tp++;
-        while(!is_op("]") && cur()->t != T_EOF){
+        if(is_op("]")){ g_tp++; return n; }
+        {
+            Node *first = parse_expr();
+            if(is_name("for")){
+                /* [expr for var in iterable if cond] */
+                Node *c = mk(N_LISTCOMP);
+                c->a = first;
+                g_tp++;
+                if(cur()->t == T_NAME){ c->s = cur()->s; g_tp++; }
+                if(is_name("in")) g_tp++;
+                c->b = parse_expr_nt();
+                if(is_name("if")){ g_tp++; c->c = parse_expr_nt(); }
+                expect_op("]");
+                return c;
+            }
+            push_kid(n, first);
+        }
+        while(is_op(",")){
+            g_tp++;
+            if(is_op("]")) break;
             push_kid(n, parse_expr());
-            if(is_op(",")){ g_tp++; continue; }
-            break;
         }
         expect_op("]");
         return n;
@@ -438,13 +515,37 @@ static Node *parse_atom(void){
     if(is_op("{")){
         Node *n = mk(N_DICT);
         g_tp++;
-        while(!is_op("}") && cur()->t != T_EOF){
+        if(is_op("}")){ g_tp++; return n; }
+        {
             Node *k = parse_expr();
             expect_op(":");
-            push_kid(n, k);
-            push_kid(n, parse_expr());
-            if(is_op(",")){ g_tp++; continue; }
-            break;
+            {
+                Node *v = parse_expr();
+                if(is_name("for")){
+                    /* {k: v for var in iterable if cond} */
+                    Node *c = mk(N_DICTCOMP);
+                    c->a = k; c->b = v;
+                    g_tp++;
+                    if(cur()->t == T_NAME){ c->s = cur()->s; g_tp++; }
+                    if(is_name("in")) g_tp++;
+                    c->c = parse_expr_nt();
+                    if(is_name("if")){ g_tp++; c->e_ = parse_expr_nt(); }
+                    expect_op("}");
+                    return c;
+                }
+                push_kid(n, k);
+                push_kid(n, v);
+            }
+        }
+        while(is_op(",")){
+            g_tp++;
+            if(is_op("}")) break;
+            {
+                Node *k2 = parse_expr();
+                expect_op(":");
+                push_kid(n, k2);
+                push_kid(n, parse_expr());
+            }
         }
         expect_op("}");
         return n;
@@ -634,13 +735,34 @@ static Node *parse_and(void){
     return n;
 }
 
-static Node *parse_expr(void){
+/* expression without the trailing conditional: used where "if" introduces a
+   filter or a statement, not a `x if c else y` */
+static Node *parse_expr_nt(void){
     Node *n = parse_and();
     while(is_name("or")){
         Node *b = mk(N_OR);
         g_tp++;
         b->a = n; b->b = parse_and();
         n = b;
+    }
+    return n;
+}
+
+static Node *parse_expr(void){
+    Node *n = parse_expr_nt();
+    /* conditional expression:  x if cond else y */
+    if(is_name("if")){
+        Node *t = mk(N_IF);
+        g_tp++;
+        t->a = parse_expr();
+        if(is_name("else")){
+            g_tp++;
+            t->b = n;
+            t->c = parse_expr();
+        } else {
+            t->b = n;
+        }
+        return t;
     }
     return n;
 }
@@ -686,7 +808,7 @@ static Node *parse_block(void){
             g_tp++;
             n->s = cur()->s; g_tp++;
             if(is_name("in")) g_tp++;
-            n->a = parse_expr();
+            n->a = parse_expr_nt();
             expect_op(":");
             n->b = parse_suite();
             s = n;
@@ -718,6 +840,41 @@ static Node *parse_block(void){
             expect_op(")");
             expect_op(":");
             n->b = parse_suite();
+            s = n;
+        } else if(is_name("class")){
+            Node *n = mk(N_CLASS);
+            g_tp++;
+            if(cur()->t == T_NAME){ n->s = cur()->s; g_tp++; }
+            if(is_op("(")){
+                while(!is_op(")") && cur()->t != T_EOF) g_tp++;
+                g_tp++;
+            }
+            expect_op(":");
+            n->b = parse_suite();
+            s = n;
+        } else if(is_name("try")){
+            Node *n = mk(N_TRY);
+            g_tp++;
+            expect_op(":");
+            n->a = parse_suite();
+            if(is_name("except")){
+                g_tp++;
+                if(is_op("(")){ while(!is_op(")") && cur()->t != T_EOF) g_tp++; g_tp++; }
+                else if(cur()->t == T_NAME) g_tp++;
+                if(is_name("as")){ g_tp++; if(cur()->t == T_NAME) g_tp++; }
+                expect_op(":");
+                n->b = parse_suite();
+            }
+            if(is_name("finally")){
+                g_tp++;
+                expect_op(":");
+                n->c = parse_suite();
+            }
+            s = n;
+        } else if(is_name("raise")){
+            Node *n = mk(N_RAISE);
+            g_tp++;
+            if(cur()->t != T_NL && cur()->t != T_EOF && cur()->t != T_DEDENT) n->a = parse_expr();
             s = n;
         } else if(is_name("return")){
             Node *n = mk(N_RETURN);
@@ -774,13 +931,25 @@ static Node *parse_suite(void){
     }
     {
         Node *b = mk(N_BLOCK);
-        Node *e = parse_expr();
-        Node *s;
-        if(is_op("=")){ s = mk(N_ASSIGN); s->a = e; g_tp++; s->b = parse_expr(); }
-        else if(is_op("+=") || is_op("-=") || is_op("*=") || is_op("/=")){
-            s = mk(N_AUG); s->s = astrn(cur()->s, strlen(cur()->s) - 1); s->a = e; g_tp++; s->b = parse_expr();
-        } else s = mk1(N_EXPR, e);
-        push_kid(b, s);
+        if(is_name("return")){
+            Node *n = mk(N_RETURN);
+            g_tp++;
+            if(cur()->t != T_NL && cur()->t != T_EOF && cur()->t != T_DEDENT) n->a = parse_expr();
+            push_kid(b, n);
+            return b;
+        }
+        if(is_name("break")){ g_tp++; push_kid(b, mk(N_BREAK)); return b; }
+        if(is_name("continue")){ g_tp++; push_kid(b, mk(N_CONTINUE)); return b; }
+        if(is_name("pass")){ g_tp++; push_kid(b, mk(N_PASS)); return b; }
+        {
+            Node *e = parse_expr();
+            Node *s;
+            if(is_op("=")){ s = mk(N_ASSIGN); s->a = e; g_tp++; s->b = parse_expr(); }
+            else if(is_op("+=") || is_op("-=") || is_op("*=") || is_op("/=")){
+                s = mk(N_AUG); s->s = astrn(cur()->s, strlen(cur()->s) - 1); s->a = e; g_tp++; s->b = parse_expr();
+            } else s = mk1(N_EXPR, e);
+            push_kid(b, s);
+        }
         return b;
     }
 }
@@ -1257,7 +1426,7 @@ static PObj *call_builtin(int bid, PObj **args, int na, PObj **kwv, char **kwn, 
             return pint(na ? (long)(numv(args[0]) + 0.5) : 0);
         }
         case B_TYPE: {
-            static const char *tn[] = {"NoneType","bool","int","float","str","list","tuple","dict","function","builtin"};
+            static const char *tn[] = {"NoneType","bool","int","float","str","list","tuple","dict","function","builtin","class","object"};
             if(na < 1) return pstr("NoneType");
             return pstr(tn[args[0]->t]);
         }
@@ -1295,9 +1464,28 @@ static PObj *call_builtin(int bid, PObj **args, int na, PObj **kwv, char **kwn, 
 }
 
 /* ---------- calling ---------- */
+static PObj *call_bound(PObj *recv, PObj *fn, PObj **args, int na, char **kwn, PObj **kwv, int nkw){
+    PObj *all[33];
+    int i, n2 = na < 31 ? na : 31;
+    all[0] = recv;
+    for(i = 0; i < n2; i++) all[i + 1] = args[i];
+    return call_value(fn, all, n2 + 1, kwn, kwv, nkw);
+}
+
 static PObj *call_value(PObj *f, PObj **args, int na, char **kwn, PObj **kwv, int nkw){
     if(!f) return g_none;
     if(f->t == P_BUILTIN) return call_builtin(f->bid, args, na, kwv, kwn, nkw);
+    if(f->t == P_CLASS){
+        PObj *inst = pnew(P_INSTANCE);
+        PObj *init;
+        inst->cls = f;
+        inst->keys = (char**)amalloc(sizeof(char*) * 4);
+        inst->vals = (PObj**)amalloc(sizeof(PObj*) * 4);
+        inst->dcap = 4;
+        init = dict_get(f, "__init__");
+        if(init) call_bound(inst, init, args, na, kwn, kwv, nkw);
+        return inst;
+    }
     if(f->t == P_FUNC){
         Env *local = env_new(f->env);
         int i;
@@ -1318,8 +1506,11 @@ static PObj *call_value(PObj *f, PObj **args, int na, char **kwn, PObj **kwv, in
             PObj *r;
             g_sig = 0; g_ret = NULL;
             eval(f->body, local);
-            r = (g_sig == 3 && g_ret) ? g_ret : g_none;
-            g_sig = save; g_ret = savev;
+            if(g_sig == 4){ r = g_none; }   /* let the caller's try/except see it */
+            else {
+                r = (g_sig == 3 && g_ret) ? g_ret : g_none;
+                g_sig = save; g_ret = savev;
+            }
             return r;
         }
     }
@@ -1551,6 +1742,32 @@ static PObj *eval(Node *n, Env *env){
             }
             return g_false;
         }
+        case N_LISTCOMP: {
+            PObj *it = eval(n->b, env);
+            PObj *l = plist();
+            Env *sub = env_new(env);
+            int i;
+            if(!it || !n->s) return l;
+            for(i = 0; i < it->n; i++){
+                env_def(sub, n->s, it->items[i]);
+                if(n->c && !truthy(eval(n->c, sub))) continue;
+                list_push(l, eval(n->a, sub));
+            }
+            return l;
+        }
+        case N_DICTCOMP: {
+            PObj *it = eval(n->c, env);
+            PObj *d = pdict();
+            Env *sub = env_new(env);
+            int i;
+            if(!it || !n->s) return d;
+            for(i = 0; i < it->n; i++){
+                env_def(sub, n->s, it->items[i]);
+                if(n->e_ && !truthy(eval(n->e_, sub))) continue;
+                dict_set(d, pstr_of(eval(n->a, sub)), eval(n->b, sub));
+            }
+            return d;
+        }
         case N_LIST: {
             PObj *l = plist(); int i;
             for(i = 0; i < n->n; i++) list_push(l, eval(n->kids[i], env));
@@ -1622,7 +1839,56 @@ static PObj *eval(Node *n, Env *env){
             (void)i;
             return g_none;
         }
-        case N_ATTR: return g_none;
+        case N_FSTR: {
+            const char *rp = n->s ? n->s : "";
+            char fb[8192]; int fn = 0;
+            while(*rp && fn < 8180){
+                if(rp[0] == '{' && rp[1] == '{'){ fb[fn++] = '{'; rp += 2; continue; }
+                if(rp[0] == '}' && rp[1] == '}'){ fb[fn++] = '}'; rp += 2; continue; }
+                if(*rp == '{'){
+                    const char *ep = rp + 1; int depth = 1;
+                    while(*ep && depth){ if(*ep == '{') depth++; else if(*ep == '}') depth--; if(depth) ep++; }
+                    {
+                        size_t L = (size_t)(ep - rp - 1);
+                        char expr[1024];
+                        PObj *v;
+                        Tok *save; int sntk, stp;
+                        if(L > 1023) L = 1023;
+                        memcpy(expr, rp + 1, L); expr[L] = 0;
+                        save = (Tok*)amalloc(sizeof(Tok) * (size_t)(g_ntk > 0 ? g_ntk : 1));
+                        if(g_ntk > 0) memcpy(save, g_tk, sizeof(Tok) * (size_t)g_ntk);
+                        sntk = g_ntk; stp = g_tp;
+                        tokenize(astrn(expr, L));
+                        v = eval(parse_expr(), env);
+                        if(sntk > 0) memcpy(g_tk, save, sizeof(Tok) * (size_t)sntk);
+                        g_ntk = sntk; g_tp = stp;
+                        {
+                            char *sv = pstr_of(v);
+                            while(*sv && fn < 8180) fb[fn++] = *sv++;
+                        }
+                    }
+                    rp = (*ep == '}') ? ep + 1 : ep;
+                    continue;
+                }
+                fb[fn++] = *rp++;
+            }
+            fb[fn] = 0;
+            return pstr(fb);
+        }
+        case N_ATTR: {
+            PObj *r = eval(n->a, env);
+            if(r && r->t == P_INSTANCE){
+                PObj *v = dict_get(r, n->s ? n->s : "");
+                if(v) return v;
+                v = dict_get(r->cls, n->s ? n->s : "");
+                if(v) return v;
+            }
+            if(r && r->t == P_CLASS){
+                PObj *v = dict_get(r, n->s ? n->s : "");
+                if(v) return v;
+            }
+            return g_none;
+        }
         case N_CALL: {
             Node *f = n->a;
             PObj *args[32]; char *kwn[16]; PObj *kwv[16];
@@ -1635,6 +1901,18 @@ static PObj *eval(Node *n, Env *env){
             }
             if(f->k == N_ATTR){
                 PObj *recv = eval(f->a, env);
+                if(recv && recv->t == P_INSTANCE){
+                    PObj *m = dict_get(recv->cls, f->s ? f->s : "");
+                    if(m) return call_bound(recv, m, args, na, kwn, kwv, nkw);
+                    m = dict_get(recv, f->s ? f->s : "");
+                    if(m && m->t == P_FUNC) return call_bound(recv, m, args, na, kwn, kwv, nkw);
+                    return g_none;
+                }
+                if(recv && recv->t == P_CLASS){
+                    PObj *m = dict_get(recv, f->s ? f->s : "");
+                    if(m) return call_value(m, args, na, kwn, kwv, nkw);
+                    return g_none;
+                }
                 return call_method(recv, f->s ? f->s : "", args, na);
             }
             {
@@ -1645,6 +1923,12 @@ static PObj *eval(Node *n, Env *env){
         case N_ASSIGN: {
             PObj *v = eval(n->b, env);
             if(n->a->k == N_NAME){ env_set(env, n->a->s, v); return v; }
+            if(n->a->k == N_ATTR){
+                PObj *o = eval(n->a->a, env);
+                if(o && (o->t == P_INSTANCE || o->t == P_CLASS)) dict_set(o, n->a->s ? n->a->s : "", v);
+                return v;
+            }
+            if(n->a->k == N_DEF && n->a->s){ env_set(env, n->a->s, eval(n->a, env)); return v; }
             if(n->a->k == N_INDEX){
                 PObj *c = eval(n->a->a, env);
                 PObj *ix = eval(n->a->b, env);
@@ -1664,6 +1948,10 @@ static PObj *eval(Node *n, Env *env){
             PObj *rhs = eval(n->b, env);
             PObj *v = eval_bin(n->s, cur, rhs);
             if(n->a->k == N_NAME) env_set(env, n->a->s, v);
+            else if(n->a->k == N_ATTR){
+                PObj *o = eval(n->a->a, env);
+                if(o && (o->t == P_INSTANCE || o->t == P_CLASS)) dict_set(o, n->a->s ? n->a->s : "", v);
+            }
             else if(n->a->k == N_INDEX){
                 PObj *c = eval(n->a->a, env);
                 PObj *ix = eval(n->a->b, env);
@@ -1693,6 +1981,7 @@ static PObj *eval(Node *n, Env *env){
                 if(g_sig == 1){ g_sig = 0; break; }
                 if(g_sig == 2){ g_sig = 0; continue; }
                 if(g_sig == 3) return g_ret;
+                if(g_sig == 4) return g_none;
                 if(++guard > 20000000L) break;
             }
             return g_none;
@@ -1708,6 +1997,7 @@ static PObj *eval(Node *n, Env *env){
                     if(g_sig == 1){ g_sig = 0; break; }
                     if(g_sig == 2){ g_sig = 0; continue; }
                     if(g_sig == 3) return g_ret;
+                    if(g_sig == 4) return g_none;
                 }
                 return g_none;
             }
@@ -1719,6 +2009,7 @@ static PObj *eval(Node *n, Env *env){
                     if(g_sig == 1){ g_sig = 0; break; }
                     if(g_sig == 2){ g_sig = 0; continue; }
                     if(g_sig == 3) return g_ret;
+                    if(g_sig == 4) return g_none;
                 }
                 return g_none;
             }
@@ -1728,6 +2019,7 @@ static PObj *eval(Node *n, Env *env){
                 if(g_sig == 1){ g_sig = 0; break; }
                 if(g_sig == 2){ g_sig = 0; continue; }
                 if(g_sig == 3) return g_ret;
+                if(g_sig == 4) return g_none;
                 if(++guard > 20000000L) break;
             }
             return g_none;
@@ -1737,6 +2029,35 @@ static PObj *eval(Node *n, Env *env){
             env_def(env, n->s ? n->s : "_", f);
             return f;
         }
+        case N_CLASS: {
+            PObj *cls = pnew(P_CLASS);
+            Env *cenv = env_new(env);
+            int i;
+            cls->s = n->s ? n->s : astr("object");
+            cls->keys = (char**)amalloc(sizeof(char*) * 8);
+            cls->vals = (PObj**)amalloc(sizeof(PObj*) * 8);
+            cls->dcap = 8;
+            if(n->b) eval(n->b, cenv);
+            for(i = 0; i < cenv->n; i++) dict_set(cls, cenv->names[i], cenv->vals[i]);
+            env_def(env, cls->s, cls);
+            return cls;
+        }
+        case N_TRY: {
+            int save = g_sig;
+            g_sig = 0;
+            eval(n->a, env);
+            if(g_sig == 4){
+                g_sig = 0;
+                if(n->b) eval(n->b, env);
+            }
+            if(n->c && g_sig == 0) eval(n->c, env);
+            if(g_sig == 0) g_sig = save;
+            return g_none;
+        }
+        case N_RAISE:
+            if(n->a) eval(n->a, env);
+            g_sig = 4;
+            return g_none;
         case N_RETURN:
             g_ret = n->a ? eval(n->a, env) : g_none;
             g_sig = 3;

@@ -44,9 +44,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <setjmp.h>
 
 #define API __declspec(dllexport)
-#define ALUMINE_VERSION "13.0.0"
+#define ALUMINE_VERSION "14.1.0"
+#define ALUMINE_FAULT   (-5)
 #define ALUMINE_MAX_TIMEOUT_MS 86400000L
 #define ALUMINE_COPY_INIT  (64u * 1024u)
 #define ALUMINE_SCRATCH    (64u * 1024u)
@@ -62,18 +64,53 @@ static DWORD alumine_timeout(void){
     long v = g_alumine_timeout_ms;
     if(v > 0) return (DWORD)v;
     {
-        const char *e = getenv("ALUMINE_TIMEOUT_MS");
-        if(e){
-            long n = atol(e);
-            if(n > 0){
-                if(n > ALUMINE_MAX_TIMEOUT_MS) n = ALUMINE_MAX_TIMEOUT_MS;
-                g_alumine_timeout_ms = n;
-                return (DWORD)n;
+        /* read the live process environment, not the CRT's start-up snapshot:
+           a host that calls SetEnvironmentVariable after launch must be seen */
+        char buf[64];
+        DWORD n = GetEnvironmentVariableA("ALUMINE_TIMEOUT_MS", buf, (DWORD)sizeof buf);
+        if(n > 0 && n < (DWORD)sizeof buf){
+            long t = atol(buf);
+            if(t > 0){
+                if(t > ALUMINE_MAX_TIMEOUT_MS) t = ALUMINE_MAX_TIMEOUT_MS;
+                g_alumine_timeout_ms = t;
+                return (DWORD)t;
             }
         }
     }
     g_alumine_timeout_ms = 120000L;
     return 120000;
+}
+
+/* --------------------------------------------------------- fault isolation
+ * A language runtime is third-party code: a bad program can drive it into an
+ * access violation, a divide by zero or a stack overflow. Without isolation
+ * that takes the whole host process down. Every group DLL therefore installs
+ * one process-wide vectored handler; the handler only acts on the thread that
+ * armed it, and only for hard faults (C++ throws and debug prints are left
+ * alone so ChaiScript's own try/catch keeps working). When a fault is caught
+ * the worker thread simply exits: its thread-local interpreters die with it,
+ * the collector sees the thread gone, rebuilds a fresh worker and answers
+ * ALUMINE_FAULT. The DLL stays usable, the host stays alive.
+ */
+__declspec(thread) static jmp_buf t_alumine_jmp;
+__declspec(thread) static volatile long t_alumine_armed = 0;
+__declspec(thread) static volatile long t_alumine_fault = 0;
+static volatile long g_alumine_veh_installed = 0;
+
+static LONG CALLBACK alumine_vectored_handler(EXCEPTION_POINTERS *ep){
+    DWORD c = ep->ExceptionRecord->ExceptionCode;
+    if(!t_alumine_armed) return EXCEPTION_CONTINUE_SEARCH;
+    /* 0xE06D7363 = C++ throw, 0x40010006 = OutputDebugString,
+       0x406D1388 = thread name, 0x80000003 = breakpoint/assert */
+    if(c == 0xE06D7363 || c == 0x40010006 || c == 0x406D1388) return EXCEPTION_CONTINUE_SEARCH;
+    t_alumine_armed = 0;
+    t_alumine_fault = (long)c;
+    longjmp(t_alumine_jmp, 1);
+}
+
+static void alumine_install_handler(void){
+    if(InterlockedCompareExchange(&g_alumine_veh_installed, 1, 0) == 0)
+        AddVectoredExceptionHandler(1, alumine_vectored_handler);
 }
 
 /* ------------------------------------------------------------------ engine */
@@ -134,7 +171,22 @@ static DWORD WINAPI alumine_worker_main(LPVOID p){
         _dup2(e->fdw, 1);
         clearerr(stdout);
         e->scratch[0] = 0;
-        e->rc = e->fn(e->code, e->scratch, (int)sizeof e->scratch);
+        alumine_install_handler();
+        if(setjmp(t_alumine_jmp) == 0){
+            t_alumine_armed = 1;
+            e->rc = e->fn(e->code, e->scratch, (int)sizeof e->scratch);
+            t_alumine_armed = 0;
+        } else {
+            /* the runtime faulted: report it through the raw pipe handle
+               (the C runtime may be mid-lock) and let this thread die */
+            char msg[128];
+            int n = snprintf(msg, sizeof msg, "\n[alumine] runtime fault 0x%08lx isolated\n",
+                             (unsigned long)t_alumine_fault);
+            DWORD wrote = 0;
+            if(n > 0) WriteFile(e->wr, msg, (DWORD)n, &wrote, NULL);
+            e->rc = ALUMINE_FAULT;
+            return 0;
+        }
         fflush(stdout);
         _dup2(e->saved, 1);
         clearerr(stdout);
@@ -210,8 +262,6 @@ static void alumine_kill_worker(alumine_engine *e){
         e->th = NULL;
     }
     _dup2(e->saved, 1);
-    clearerr(stdout);
-    fflush(stdout);
     for(;;){
         DWORD avail = 0, got = 0;
         if(!PeekNamedPipe(e->rd, NULL, 0, NULL, &avail, NULL) || avail == 0) break;
@@ -255,6 +305,14 @@ static int alumine_run_capture(rt_fn fn, const char *code, char *out, int cap){
         if(WaitForSingleObject(e->ev_done, 0) == WAIT_OBJECT_0) break;
         used = alumine_drain(e, used);   /* keep the pipe empty: writer never blocks */
         if(WaitForSingleObject(e->ev_done, 25) == WAIT_OBJECT_0) break;
+        /* a dead worker means the runtime faulted and its thread exited */
+        if(e->th && WaitForSingleObject(e->th, 0) == WAIT_OBJECT_0){
+            used = alumine_drain(e, used);   /* keep whatever it printed */
+            rc = ALUMINE_FAULT;
+            alumine_kill_worker(e);          /* fresh thread, fresh TLS state */
+            InterlockedExchange(&e->busy, 0);
+            goto harvest;
+        }
         if(GetTickCount() - start > limit){
             alumine_kill_worker(e);
             InterlockedExchange(&e->busy, 0);
@@ -267,6 +325,7 @@ static int alumine_run_capture(rt_fn fn, const char *code, char *out, int cap){
     }
     used = alumine_drain(e, used);
     rc = e->rc;
+harvest:
 
     /* fallback for runtimes that still answer through (out,cap) */
     if(used == 0 && e->scratch[0]){
