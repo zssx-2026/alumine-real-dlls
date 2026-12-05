@@ -100,7 +100,7 @@ int main(int argc, char **argv){
         char what[256];
         snprintf(what, sizeof what, "%s version()", mods[i].file);
         if(!mods[i].ver_fn){ ck(0, what, "AlumineVersion missing"); continue; }
-        ck(mods[i].ver_fn() && (!strcmp(mods[i].ver_fn(), "14.1.0") || !strcmp(mods[i].ver_fn(), "11.1.0")), what, "wrong version string");
+        ck(mods[i].ver_fn() && (!strcmp(mods[i].ver_fn(), "14.2.0") || !strcmp(mods[i].ver_fn(), "11.1.0")), what, "wrong version string");
     }
     for(i = 0; i < nm; i++){
         char what[256];

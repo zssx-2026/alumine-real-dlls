@@ -1,10 +1,10 @@
-# Alumine Real Language DLLs — 功能分组 + 深度执行版 (v14.1)
+# Alumine Real Language DLLs — 功能分组 + 深度执行版 (v14.2)
 
 真实可执行的 Windows DLL（x86-64 / PE32+）。**25 种语言的真实运行时编译进 5 个 DLL，只按功能分组**。
 每个 DLL 内嵌真实解释器 / 真实编译器产物，不是接口骨架。所有语言都跑过**循环 / 递归 / 函数**级程序。
 
 本版核心：**无锁捕获层 + 零冷启动 + 拷贝后换指针 + 崩溃隔离**，单次调用比 v12 快 **170–240 倍**；
-v14.1 起 Python 引擎补齐面向对象与异常语义（class / lambda / 推导式 / f-string / try-except）。
+v14.1 起 Python 引擎补齐面向对象与异常语义，v14.2 补齐多重赋值、`*args`、`is`、模块导入、`__str__`、继承与 10 个新内建。
 
 ## 5 个功能 DLL，25 种语言
 
@@ -29,7 +29,7 @@ classic DLL 里同时存在 **C 编译器产物（gcc）+ Fortran 编译器产�
 - **写入是写完拷贝再换指针。** 输出从不原地交出去：收集线程填自己的私有缓冲，再用一次 `InterlockedExchangePointer` 发布，读者不可能看到写了一半的帧；最后一次性 `memcpy` 交给调用者。
 - **解释器按线程复用。** Tcl (JimTcl)、ChaiScript、Janet 的解释器/引擎只建一次，之后只做 eval——这三个原本每次重建就要 3–17 ms。（JimTcl 的 `puts` 会被改回直写 CRT，因为它的 aio 通道会在创建时缓存 fd 1 的句柄。）
 - **Python 不再依赖 CPython。** 换成自写的纯 C 解释器（词法 + AST + 树遍历求值，2000+ 行），DLL 里不再需要 `python311.dll` / `vcruntime140*.dll`，启动成本从毫秒级降到微秒级。
-  语言覆盖：`def` / 闭包 / 递归、`class`（`__init__`、方法绑定 `self`、属性读写与增量赋值）、`lambda`、条件表达式 `x if c else y`、列表与字典推导式（含 `if` 过滤）、`f"..."` 插值字符串、`try/except/finally` + `raise`（可跨函数传播）、`while/for/break/continue`、切片、`%` 与 `**`、22 个内建与 str/list/dict 方法。
+  语言覆盖：`def` / 闭包 / 递归 / 默认参数 / `*args`、`class`（`__init__`、方法绑定 `self`、属性读写与增量赋值、**单继承**、`__str__`）、`lambda`、条件表达式、列表与字典推导式（含 `if` 过滤）、`f"..."` 插值、`try/except/finally` + `raise`（跨函数传播）、多重赋值与交换 `a, b = b, a`、`for i, v in enumerate(...)` 解包、链式比较、`is` / `is not`、`import math`、切片、`%` 与 `**`、32 个内建（含 `divmod` / `all` / `any` / `isinstance` / `map` / `filter` / `sorted(reverse=)`）与 str/list/dict 方法。
 
 ## v14 稳定性：崩溃隔离 / 自愈 / 加固套件
 
@@ -40,30 +40,43 @@ classic DLL 里同时存在 **C 编译器产物（gcc）+ Fortran 编译器产�
 
 ## 性能（wine 6.0.3 实测，单次 `AlumineRun`，单位微秒）
 
-| 语言 | v12 平均 | v14.1 平均 | 提升 |
+| 语言 | v12 平均 | v14.2 平均 | 提升 |
 |---|---:|---:|---:|
-| lua | 80 252 | 459 | 175× |
-| javascript | 80 433 | 423 | 190× |
-| scheme | 81 536 | 504 | 162× |
-| **python** | **79 548** | **254** | **313×** |
-| wren | 80 479 | 868 | 93× |
-| squirrel | 80 553 | 251 | 321× |
-| **tcl** | **88 147** | **206** | **428×** |
-| ruby | 83 193 | 733 | 114× |
-| lox | 81 688 | 214 | 382× |
-| chaiscript | 84 486 | 209 | 404× |
-| janet | 83 857 | 202 | 415× |
-| c (PicoC) | 80 819 | 168 | 481× |
-| smalltalk | 83 694 | 200 | 418× |
-| fortran | 83 694 | 197 | 425× |
-| logo | 81 149 | 202 | 402× |
-| apl | 81 349 | 205 | 397× |
-| whitespace | 81 130 | 121 | 670× |
-| brainfuck | 82 448 | 215 | 383× |
+| lua | 80 252 | 376 | 213× |
+| javascript | 80 433 | 586 | 137× |
+| scheme | 81 536 | 751 | 108× |
+| **python** | 79 548 | 365 | 218× |
+| wren | 80 479 | 1183 | 68× |
+| squirrel | 80 553 | 373 | 215× |
+| **tcl** | 88 147 | 302 | 291× |
+| ruby | 83 193 | 1030 | 80× |
+| lox | 81 688 | 310 | 263× |
+| chaiscript | 84 486 | 310 | 272× |
+| janet | 83 857 | 316 | 264× |
+| c | 80 819 | 248 | 325× |
+| smalltalk | 83 694 | 303 | 276× |
+| fortran | 83 694 | 295 | 283× |
+| logo | 81 149 | 286 | 284× |
+| apl | 81 349 | 277 | 293× |
+| whitespace | 81 130 | 184 | 441× |
+| brainfuck | 82 448 | 293 | 281× |
 
 契约没有变：`AlumineRun` 是**同步**调用，返回即结果已就绪；调用方拿到的永远是一份完整、不会被并发写到的输出。
 
-参考基线（不经过捕获层的 Go 实现 DLL）：awk 48 µs、go 29 µs。C 组比这个基线多出的约 170 µs 是 wine 每次系统调用的放大成本；真实 Windows 上这部分是几微秒量级。
+参考基线（不经过捕获层的 Go 实现 DLL）：awk 62 µs、go 43 µs。C 组比这个基线多出的约 200 µs 是 wine 每次系统调用的放大成本；真实 Windows 上这部分是几微秒量级。
+
+## 源码规模（打包内实际统计）
+
+| 目录 | 内容 | 源码行数 |
+|---|---|---:|
+| `third_party/` | 编译进 DLL 的全部运行时源码：Lua 5.4.7、QuickJS、TinyScheme、Wren、Squirrel、JimTcl、mruby、clox、PicoC、Janet、ChaiScript、goawk | 413 708 |
+| `go-stdlib/src/` | Go 1.23 标准库与运行时源码树（`alumine-compiled.dll` 内嵌的 go/parser + go/types 前端所依赖的完整源码） | 2 596 679 |
+| `src/` | 自写引擎与 5 个分组 DLL 的宿主层：Python 解释器、Smalltalk 解释器、APL 引擎、Logo、Prolog、Forth、BASIC、Whitespace、Brainfuck、Befunge、Ook、`group.h` | 7 413 |
+| `fortran/` `gosrc/` `awksrc/` | Fortran 内核、Go 桥接（cgo）、AWK 词法表 | 215 |
+| **合计** | | **3 022 013** |
+
+统计口径：`*.c *.h *.cpp *.hpp *.go *.f90 *.awk *.s *.S`，逐文件 `wc -l` 累加（不含 `total` 行）。
+从零构建所需的全部源码都在包内，不需要联网拉取任何依赖。
 
 ## 统一 API（5 个 DLL 完全一致）
 

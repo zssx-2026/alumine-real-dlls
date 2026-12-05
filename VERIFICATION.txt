@@ -1,94 +1,61 @@
-ALUMINE v14.1.0 — VERIFICATION RECORD
+ALUMINE v14.2.0 — VERIFICATION RECORD
 ============================================================
 
 --- test2: 25-language basics ---
 Alumine functional-group DLL verification
 [PASS] scripting  lua        rc=0 out="3
-"
 [PASS] scripting  javascript rc=0 out="42
-"
 [PASS] scripting  scheme     rc=0 out="3"
 [PASS] scripting  wren       rc=0 out="42
-"
 [PASS] scripting  squirrel   rc=0 out="42"
 [PASS] classic    forth      rc=0 out="7 "
 [PASS] classic    basic      rc=0 out="42 
-"
 [PASS] esoteric   whitespace rc=0 out="7"
 [PASS] esoteric   brainfuck  rc=0 out="7"
 [PASS] scripting  python     rc=0 out="1024
-"
 [PASS] scripting  tcl        rc=0 out="42
-"
 [PASS] classic    fortran    rc=0 out="5050"
 [PASS] scripting  ruby       rc=0 out="42
-"
 [PASS] esoteric   befunge    rc=0 out="42 "
 [PASS] esoteric   ook        rc=0 out="A"
 [PASS] textproc   awk        rc=0 out="42
-"
 [PASS] compiled   go         rc=0 out="1048"
 [PASS] classic    prolog     rc=0 out="42
-"
 [PASS] classic    logo       rc=0 out="42
-"
 [PASS] classic    apl        rc=0 out="5
-"
 [PASS] scripting  lox        rc=0 out="42
-"
 [PASS] scripting  chaiscript rc=0 out="42
-"
 [PASS] scripting  janet      rc=0 out="42
-"
 [PASS] scripting  smalltalk  rc=0 out="42
-"
 [PASS] scripting  c          rc=0 out="42
-"
 RESULT: ALL PASS
 
 --- test3: 25-language depth ---
 Alumine deep-program verification (loops / recursion / functions)
 [PASS] scripting  lua        rc=0 out="5050
-"
 [PASS] scripting  javascript rc=0 out="610
-"
 [PASS] scripting  scheme     rc=0 out="3628800"
 [PASS] scripting  python     rc=0 out="FizzBuzz
-"
 [PASS] scripting  tcl        rc=0 out="5050
-"
 [PASS] scripting  wren       rc=0 out="610
-"
 [PASS] scripting  squirrel   rc=0 out="3628800"
 [PASS] classic    forth      rc=0 out="5050 "
 [PASS] classic    basic      rc=0 out="5050 
-"
 [PASS] classic    fortran    rc=0 out="168"
 [PASS] scripting  ruby       rc=0 out="3628800
-"
 [PASS] textproc   awk        rc=0 out="5050
-"
 [PASS] esoteric   befunge    rc=0 out="Alumine!"
 [PASS] esoteric   ook        rc=0 out="H"
 [PASS] scripting  lox        rc=0 out="610
-"
 [PASS] scripting  chaiscript rc=0 out="5050
-"
 [PASS] scripting  janet      rc=0 out="610
-"
 [PASS] scripting  smalltalk  rc=0 out="3628800
-"
 [PASS] scripting  smalltalk  rc=0 out="5050
-"
 [PASS] scripting  c          rc=0 out="5050
-"
 [PASS] classic    prolog     rc=0 out="610
-"
 [PASS] classic    logo       rc=0 out="3628800
-"
 [PASS] classic    logo       rc=0 out="............................................................"
 [PASS] classic    apl        rc=0 out="5050
-"
 [PASS] compiled   go         rc=0 out="5050"
 RESULT: ALL PASS
 
@@ -130,7 +97,6 @@ RESULT: ALL PASS
 [PASS] stability: 300 sequential calls
 [PASS] stability: 6 threads x 20 calls
 [PASS] stability: every language executes and returns
-
 37 checks, 0 failure(s)
 STABILITY: ALL PASS
 
@@ -145,43 +111,52 @@ STABILITY: ALL PASS
 [PASS] runaway recursion is isolated, host survives
 [PASS] python still answers after a fault
 [PASS] 1 MB source is accepted
-
 10 checks, 0 failure(s)
 HARDENING: ALL PASS
 
+--- pt_dll: python feature suite (13) ---
+DLL-PY: 13/13 PASS
+
 --- bench: microsecond benchmark ---
 language         min us     avg us     p99 us        n
-------------------------------------------------------------
-lua               239.1      295.5      434.6      120
-javascript        407.4      458.8      550.6      120
-scheme            515.5      554.5      695.8      120
-python            247.6      278.8      311.6       20
-wren              867.0      916.0     1061.9      120
-squirrel          255.1      309.8      525.0      120
-tcl               210.9      249.0      291.7      120
-ruby              733.9      798.1     1063.6      120
-lox               204.4      245.8      376.8      120
-chaiscript        204.6      252.7      343.0      120
-janet             208.8      247.8      303.2      120
-c                 174.6      197.3      242.2      120
-smalltalk         203.2      250.2      331.8      120
-basic             205.2      254.5      345.9      120
-forth             208.9      249.5      283.9      120
-fortran           219.4      239.5      267.8       20
-prolog            208.4      256.7      321.4      120
-logo              219.7      261.7      324.9      120
-apl               208.2      247.5      291.6      120
-whitespace        121.2      152.9      186.8      120
-brainfuck         216.2      268.3      333.0      120
-befunge           205.8      238.3      277.6      120
-ook               217.7      276.3      389.9      120
-awk                42.7       78.9      136.0      120
-go                 30.3       46.1      124.6       20
+lua               359.0      464.9     1036.9      120
+javascript        596.6      731.9     1151.2      120
+scheme            723.1      836.2     1724.7      120
+python            350.9      466.0      591.2       20
+wren             1199.1     1349.5     1667.7      120
+squirrel          371.3      447.1     1049.3      120
+tcl               307.3      391.2     1024.9      120
+ruby             1019.8     1150.3     1895.4      120
+lox               296.8      366.6      537.5      120
+chaiscript        310.6      387.3      999.3      120
+janet             314.2      398.7      519.8      120
+c                 269.7      321.5      534.4      120
+smalltalk         312.1      393.4      513.7      120
+basic             291.6      367.4     1203.2      120
+forth             305.0      403.0      508.5      120
+fortran           331.9      444.6     1338.2       20
+prolog            318.9      389.3      487.9      120
+logo              307.7      406.9      506.7      120
+apl               298.4      397.9      529.7      120
+whitespace        183.0      228.2      294.5      120
+brainfuck         329.0      411.1     1211.8      120
+befunge           306.8      356.5      450.1      120
+ook               317.9      393.3      574.4      120
+awk                56.5      112.6      277.6      120
+go                 52.0      100.9      270.7       20
+
+--- source scale ---
+third_party              413708 lines  bundled runtimes (C/C++)
+go-stdlib/src           2596679 lines  Go 1.23 stdlib + runtime
+src                        7413 lines  host layer + own engines
+fortran                      46 lines  Fortran kernel
+gosrc                        85 lines  Go bridge
+awksrc                       84 lines  AWK tables
 
 --- DLL payload ---
-alumine-classic.dll                   786,315 bytes
+alumine-classic.dll                   786,276 bytes
 alumine-compiled.dll                8,194,567 bytes
-alumine-esoteric.dll                  677,038 bytes
-alumine-scripting.dll              20,657,257 bytes
+alumine-esoteric.dll                  676,487 bytes
+alumine-scripting.dll              20,662,935 bytes
 alumine-textproc.dll                7,254,122 bytes
-TOTAL                              37,569,299 bytes
+TOTAL                              37,574,387 bytes

@@ -80,8 +80,9 @@ int main(int argc, char **argv){
     int i, k, loaded = 0;
 
     /* keep the watch-dog short so the timeout test is fast */
-    SetEnvironmentVariableA("ALUMINE_TIMEOUT_MS", "120");
-    _putenv("ALUMINE_TIMEOUT_MS=120");;
+    /* wine stretches every syscall: 2 s is still a hard deadline for the
+       deliberate infinite loops below, but leaves room for a cold runtime */
+    SetEnvironmentVariableA("ALUMINE_TIMEOUT_MS", "2000");
 
     for(i = 0; i < 5; i++){
         memset(&mods[i], 0, sizeof mods[i]);
@@ -172,7 +173,9 @@ int main(int argc, char **argv){
         snprintf(detail, sizeof detail, "%d/5 recovered", survived);
         ck(survived == 5, "five consecutive timeouts all recovered", detail);
         {
-            int rc = mods[0].run("lua", "print(1+1)", out, (int)sizeof out);
+            int rc;
+            SetEnvironmentVariableA("ALUMINE_TIMEOUT_MS", NULL);   /* back to default */
+            rc = mods[0].run("lua", "print(1+1)", out, (int)sizeof out);
             ck(rc == 0 && out[0] == '2', "lua still answers after the timeouts", out);
         }
     }

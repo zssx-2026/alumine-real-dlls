@@ -47,7 +47,7 @@
 #include <setjmp.h>
 
 #define API __declspec(dllexport)
-#define ALUMINE_VERSION "14.1.0"
+#define ALUMINE_VERSION "14.2.0"
 #define ALUMINE_FAULT   (-5)
 #define ALUMINE_MAX_TIMEOUT_MS 86400000L
 #define ALUMINE_COPY_INIT  (64u * 1024u)
@@ -58,26 +58,20 @@
 typedef int (*rt_fn)(const char*, char*, int);
 typedef struct { const char *name; rt_fn fn; } rt_entry;
 
-static long volatile g_alumine_timeout_ms = 0;
-
+/* The deadline is read on every call, never cached: a host that changes
+   ALUMINE_TIMEOUT_MS between calls must see the new value immediately, and a
+   removed variable must fall back to the default. One GetEnvironmentVariableA
+   costs a microsecond, against a ~200 us call it is noise. */
 static DWORD alumine_timeout(void){
-    long v = g_alumine_timeout_ms;
-    if(v > 0) return (DWORD)v;
-    {
-        /* read the live process environment, not the CRT's start-up snapshot:
-           a host that calls SetEnvironmentVariable after launch must be seen */
-        char buf[64];
-        DWORD n = GetEnvironmentVariableA("ALUMINE_TIMEOUT_MS", buf, (DWORD)sizeof buf);
-        if(n > 0 && n < (DWORD)sizeof buf){
-            long t = atol(buf);
-            if(t > 0){
-                if(t > ALUMINE_MAX_TIMEOUT_MS) t = ALUMINE_MAX_TIMEOUT_MS;
-                g_alumine_timeout_ms = t;
-                return (DWORD)t;
-            }
+    char buf[64];
+    DWORD n = GetEnvironmentVariableA("ALUMINE_TIMEOUT_MS", buf, (DWORD)sizeof buf);
+    if(n > 0 && n < (DWORD)sizeof buf){
+        long t = atol(buf);
+        if(t > 0){
+            if(t > ALUMINE_MAX_TIMEOUT_MS) t = ALUMINE_MAX_TIMEOUT_MS;
+            return (DWORD)t;
         }
     }
-    g_alumine_timeout_ms = 120000L;
     return 120000;
 }
 
